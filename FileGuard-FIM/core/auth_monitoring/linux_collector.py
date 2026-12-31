@@ -14,6 +14,7 @@ from core.auth_monitoring.parser import (
     ParsedAuthEvent,
     parse_linux_log_line,
 )
+from core.time_utils import parse_to_utc
 
 logger = logging.getLogger("fileguard.auth.linux")
 
@@ -164,10 +165,8 @@ def _collect_from_journal(cursor: Optional[str], max_entries: int) -> CollectorR
             msg = str(entry.get("MESSAGE") or "").strip()
             comm = str(entry.get("_COMM") or entry.get("SYSLOG_IDENTIFIER") or "sshd").strip()
             ts_obj = entry.get("__REALTIME_TIMESTAMP")
-            if isinstance(ts_obj, datetime):
-                ts_iso = ts_obj.astimezone(timezone.utc).isoformat()
-            else:
-                ts_iso = datetime.now(timezone.utc).isoformat()
+            utc_ts = parse_to_utc(ts_obj) if isinstance(ts_obj, datetime) else None
+            ts_iso = utc_ts.isoformat() if utc_ts is not None else datetime.now(timezone.utc).isoformat()
             synthetic_line = f"{ts_iso} local {comm}: {msg}"
             parsed = parse_linux_log_line(synthetic_line, source_name=source_name)
             if parsed is not None:

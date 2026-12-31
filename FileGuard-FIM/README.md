@@ -97,6 +97,12 @@ Open **`http://127.0.0.1:5000/`** in your browser.
 
 ---
 
+## Timezone Handling (IST)
+
+- All timestamps are **stored consistently in UTC (ISO-8601)** in SQLite.
+- All timestamps shown in the Flask HTML UI (and `*_ist` fields in `/api/*`) are converted server-side using Python's built-in `datetime` and `zoneinfo` (`Asia/Kolkata`, UTC+05:30, zero JavaScript) and displayed in **`DD-MM-YYYY HH:MM:SS IST`** 24-hour format (e.g., `31-12-2026 12:30:45 IST`), independent of the operating system's timezone.
+- `tzdata` is included for Windows in `requirements.txt` so `ZoneInfo("Asia/Kolkata")` always resolves cleanly.
+
 ## Empty States & Honest Status
 
 - No authentication events: `"No authentication events recorded yet."`
@@ -108,8 +114,65 @@ Open **`http://127.0.0.1:5000/`** in your browser.
 
 ---
 
+## One-Command Update System
+
+FileGuard FIM includes a single shared Python update engine (`scripts/updater.py`) with thin platform launchers so updates stay safe and consistent across **Windows 10/11**, **Linux**, and **Kali Linux**.
+
+### Windows 10 / 11 (PowerShell)
+
+```powershell
+cd FileGuard-FIM
+
+# Local update (apply changes already in the folder)
+.\update.ps1
+
+# GitHub update (safe fetch + fast-forward only; protects uncommitted changes)
+.\update.ps1 -GitHub
+
+# Optional flags
+.\update.ps1 -GitHub -Branch main
+.\update.ps1 -CheckOnly
+.\update.ps1 -NoRestart
+```
+
+### Linux / Kali Linux (Bash)
+
+```bash
+cd FileGuard-FIM
+chmod +x update.sh
+
+# Local update (apply changes already in the folder)
+./update.sh
+
+# GitHub update (safe fetch + fast-forward only; protects uncommitted changes)
+./update.sh --github
+
+# Optional flags
+./update.sh --github --branch main
+./update.sh --check-only
+./update.sh --no-restart
+```
+
+### What the Updater Does Safely
+
+1. Detects the project directory and existing Python virtual environment (`venv/` or `.venv/`) without recreating it unnecessarily.
+2. In **GitHub mode**, verifies `git status` is clean (aborts immediately if uncommitted local changes exist—never force-resets, never overwrites local work, never auto-pushes, and clearly reports diverged branches/conflicts).
+3. Compares SHA-256 checksums of application files against `data/.update_state.json` (excluding `data/`, `logs/`, `venv/`, `.venv/`, `__pycache__/`, and `.git/`).
+4. Updates Python dependencies from `requirements.txt` **only** when `requirements.txt` changed or core packages (`flask`, `sqlalchemy`, `watchdog`) are missing. Never installs frontend frameworks.
+5. Creates a verified **SQLite online backup** (`data/backups/fileguard-pre-update-<UTC>.db`) before running additive, idempotent schema initialization (`db.init_schema()`), and verifies table row counts before and after so all FIM records, authentication events, alerts, and collector cursors (`auth_collector_state`) are preserved.
+6. Tracks the running instance via `data/fileguard.pid` to avoid duplicate Flask/Watchdog/auth collector processes, stops and restarts **only when required**, and verifies `GET /api/health` returns `status: ok` (displaying IST timestamps in the summary).
+
+### Troubleshooting Updates
+
+- **Uncommitted changes error in GitHub mode:** Run `git status`, commit or stash your edits (`git stash`), then re-run `.\update.ps1 -GitHub` or `./update.sh --github`.
+- **Virtual environment not found:** Run `.\scripts\install_windows.ps1` (Windows) or `./scripts/install_linux.sh` (Linux/Kali) first.
+- **Port 5000 responds without a PID file:** A copy of `app.py` was started manually before PID tracking existed. Stop that process with `Ctrl+C`, then re-run the updater.
+- **Health check fails after restart:** Check `logs/updater_launch.log` and `logs/fileguard.log`. Your pre-update SQLite backup remains untouched in `data/backups/`.
+
+---
+
 ## Author & Changelog
 
 - **Author:** Isha Sonaria — VRSecurity Organisation (Guide: Mr. Akshar Sudra)
 - **GitHub:** https://github.com/ishasonaria568-prog
-- **`v1.1.0` (2026-12-30):** Simplified FileGuard FIM to strictly two modules (**File Integrity Monitoring** + **Authentication Monitoring and Alerts**) with a 7-item bright zero-JS sidebar, real Windows `4624`/`4625` and Linux `/var/log/auth.log` / `/var/log/secure` / `systemd journal` read-only collectors, deterministic deduplication, 1-to-1 failed-login alerts, and unit/UI/integration tests.
+- **`v1.1.0` (2026-12-30):** Simplified FileGuard FIM to strictly two modules (**File Integrity Monitoring** + **Authentication Monitoring and Alerts**) with a 7-item bright zero-JS sidebar, real Windows `4624`/`4625` and Linux `/var/log/auth.log` / `/var/log/secure` / `systemd journal` read-only collectors, deterministic deduplication, 1-to-1 failed-login alerts, **Indian Standard Time (`Asia/Kolkata`, `DD-MM-YYYY HH:MM:SS IST`)** display across all views (with UTC database storage), **cross-platform one-command updater** (`update.ps1`, `update.sh`, `scripts/updater.py`, `core/pidfile.py`), and unit/UI/integration tests.

@@ -18,6 +18,9 @@ env/
 data/*.db
 data/*.db-wal
 data/*.db-shm
+data/*.pid
+data/*.pid.tmp
+data/.update_state.json
 data/backups/*
 *.sqlite
 *.sqlite3

@@ -29,7 +29,7 @@ pytest -q
 python app.py
 ```
 
-Open **`http://127.0.0.1:5000/`**. See [`FileGuard-FIM/README.md`](FileGuard-FIM/README.md) for complete documentation, OS read-only log permissions, database schema, and troubleshooting.
+Open **`http://127.0.0.1:5000/`**. To safely update an existing installation (with automatic SQLite backups and health verification), run **`.\update.ps1`** (Windows) or **`./update.sh`** (Linux/Kali) inside `FileGuard-FIM/` — add `-GitHub` / `--github` for fast-forward GitHub updates. See [`FileGuard-FIM/README.md`](FileGuard-FIM/README.md) for complete documentation, OS read-only log permissions, database schema, and troubleshooting.
 
 ## License
 

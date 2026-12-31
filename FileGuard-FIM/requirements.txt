@@ -3,5 +3,6 @@ SQLAlchemy>=2.0.30,<3.0
 watchdog>=4.0.2,<7.0
 pytest>=8.2.0,<9.0
 pywin32>=306; sys_platform == "win32"
+tzdata>=2024.1; sys_platform == "win32"
 # Optional on Linux/Kali when /var/log/auth.log and /var/log/secure are absent:
 # systemd-python>=235; sys_platform == "linux"

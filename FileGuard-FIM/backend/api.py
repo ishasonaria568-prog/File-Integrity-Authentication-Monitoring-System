@@ -10,6 +10,7 @@ from sqlalchemy import asc, desc, func, or_
 
 from backend.security import validate_interval, validate_monitored_path, validate_severity
 from core.hasher import utc_now_iso
+from core.time_utils import IST_TIMEZONE_NAME, format_ist
 from database.alert_models import Alert, AlertHistory
 from database.models import (
     BaselineAudit,
@@ -43,6 +44,8 @@ def create_api_blueprint(context: AppContext) -> Blueprint:
                     "active_watch_paths": service.realtime_monitor.active_paths,
                     "failed_watch_paths": service.realtime_monitor.failed_paths,
                     "last_successful_scan_at": status.last_successful_scan_at if status else None,
+                    "last_successful_scan_at_ist": format_ist(status.last_successful_scan_at if status else None),
+                    "timezone": IST_TIMEZONE_NAME,
                     "last_scan_status": latest_scan.status if latest_scan else None,
                     "last_error": service.realtime_monitor.last_error or service.scheduler.last_error or (status.last_error if status else None),
                 }
@@ -101,6 +104,8 @@ def create_api_blueprint(context: AppContext) -> Blueprint:
                         "watchdog_healthy": service.realtime_monitor.is_running,
                         "reconciler_healthy": service.scheduler.is_running,
                         "last_successful_scan_at": status.last_successful_scan_at if status else None,
+                        "last_successful_scan_at_ist": format_ist(status.last_successful_scan_at if status else None),
+                        "timezone": IST_TIMEZONE_NAME,
                         "last_scan_status": status.last_scan_status if status else None,
                         "last_error": service.realtime_monitor.last_error or (status.last_error if status else None),
                     },
@@ -154,7 +159,9 @@ def create_api_blueprint(context: AppContext) -> Blueprint:
                             "baseline_status": r.baseline_status,
                             "created_at": r.created_at,
                             "modified_at": r.modified_at,
+                            "modified_at_ist": format_ist(r.modified_at),
                             "last_scanned_at": r.last_scanned_at,
+                            "last_scanned_at_ist": format_ist(r.last_scanned_at),
                         }
                         for r in rows
                     ],
@@ -196,6 +203,7 @@ def create_api_blueprint(context: AppContext) -> Blueprint:
                             "authorized_by": r.authorized_by,
                             "reason": r.reason,
                             "timestamp": r.timestamp,
+                            "timestamp_ist": format_ist(r.timestamp),
                         }
                         for r in rows
                     ]
@@ -262,16 +270,25 @@ def create_api_blueprint(context: AppContext) -> Blueprint:
                         "description": row.description,
                         "file_path": row.file_path,
                         "timestamp": row.timestamp,
+                        "timestamp_ist": format_ist(row.timestamp),
                         "acknowledged": row.acknowledged,
                         "acknowledged_at": row.acknowledged_at,
+                        "acknowledged_at_ist": format_ist(row.acknowledged_at),
                         "acknowledged_by": row.acknowledged_by,
                         "resolved": row.resolved,
                         "resolved_at": row.resolved_at,
+                        "resolved_at_ist": format_ist(row.resolved_at),
                         "resolved_by": row.resolved_by,
                         "notification_suppressed": row.notification_suppressed,
                         "event": _serialize_event(ev) if ev else None,
                         "history": [
-                            {"action": h.action, "actor": h.actor, "note": h.note, "timestamp": h.timestamp}
+                            {
+                                "action": h.action,
+                                "actor": h.actor,
+                                "note": h.note,
+                                "timestamp": h.timestamp,
+                                "timestamp_ist": format_ist(h.timestamp),
+                            }
                             for h in hist
                         ],
                     }
@@ -462,6 +479,7 @@ def _serialize_event(ev: FileEvent) -> Dict[str, object]:
         "current_hash": ev.current_hash,
         "file_size": ev.file_size,
         "timestamp": ev.timestamp,
+        "timestamp_ist": format_ist(ev.timestamp),
         "source": ev.source,
         "verification_status": ev.verification_status,
         "details": ev.details,
@@ -476,7 +494,9 @@ def _serialize_scan(sc: ScanHistory) -> Dict[str, object]:
         "scan_type": sc.scan_type,
         "status": sc.status,
         "started_at": sc.started_at,
+        "started_at_ist": format_ist(sc.started_at),
         "finished_at": sc.finished_at,
+        "finished_at_ist": format_ist(sc.finished_at),
         "files_scanned": sc.files_scanned,
         "events_detected": sc.events_detected,
         "errors_count": sc.errors_count,

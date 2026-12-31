@@ -11,6 +11,7 @@ from sqlalchemy import asc, desc, func, or_
 
 from backend.security import validate_interval, validate_monitored_path, validate_severity
 from core.hasher import utc_now_iso
+from core.time_utils import format_ist
 from database.alert_models import Alert, AlertHistory
 from database.auth_models import AuthAlert, AuthEvent
 from database.models import (
@@ -123,9 +124,7 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
 
     @bp.app_template_filter("fmt_ts")
     def _jinja_fmt_ts(value: object) -> str:
-        if not value:
-            return "—"
-        return str(value)[:19].replace("T", " ")
+        return format_ist(value)
 
     # 1. Dashboard — Two clear sections: A (FIM) and B (Authentication Monitoring)
     @bp.get("/")

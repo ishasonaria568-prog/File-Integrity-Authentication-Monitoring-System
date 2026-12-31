@@ -131,6 +131,9 @@ def test_fim_and_auth_end_to_end_with_dedup_and_1to1_alerts(tmp_path: Path) -> N
         assert summary["total_alerts"] == 1
         assert summary["open_alerts"] == 1
 
+        assert "30-12-2026 15:30:00 IST" in client.get("/auth").get_data(as_text=True)
+        assert "30-12-2026 15:31:00 IST" in client.get("/auth-alerts").get_data(as_text=True)
+
         alert_id = summary["recent_alerts"][0].alert_id
         assert client.post(f"/auth-alerts/{alert_id}/acknowledge", follow_redirects=False).status_code == 302
         assert client.post(f"/auth-alerts/{alert_id}/resolve", follow_redirects=False).status_code == 302

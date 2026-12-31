@@ -6,8 +6,10 @@ import hashlib
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from typing import List, Optional
+
+from core.time_utils import parse_to_utc
 
 STATUS_SUCCESS = "SUCCESS"
 STATUS_FAILED = "FAILED"
@@ -115,16 +117,10 @@ def make_auth_event_id(event: ParsedAuthEvent) -> str:
 def _normalize_win_timestamp(raw: Optional[str]) -> str:
     if not raw:
         return datetime.now(timezone.utc).isoformat()
-    cleaned = raw.strip()
-    if cleaned.endswith("Z"):
-        cleaned = cleaned[:-1] + "+00:00"
-    try:
-        dt = datetime.fromisoformat(cleaned)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).isoformat()
-    except ValueError:
-        return cleaned[:64]
+    parsed = parse_to_utc(raw)
+    if parsed is not None:
+        return parsed.isoformat()
+    return raw.strip()[:64]
 
 
 def _is_win_service_account(username: Optional[str]) -> bool:
@@ -240,13 +236,21 @@ def parse_windows_event_xml(xml_text: str) -> tuple[Optional[ParsedAuthEvent], O
     )
 
 
-def _parse_classic_syslog_ts(month_str: str, day_str: str, time_str: str, default_year: Optional[int]) -> str:
+def _parse_classic_syslog_ts(
+    month_str: str,
+    day_str: str,
+    time_str: str,
+    default_year: Optional[int],
+    source_tz: Optional[tzinfo] = None,
+) -> str:
     year = default_year or datetime.now(timezone.utc).year
     month = _MONTHS.get(month_str, 1)
     day = int(day_str)
     hh, mm, ss = (int(p) for p in time_str.split(":"))
+    tz = source_tz if source_tz is not None else (datetime.now().astimezone().tzinfo or timezone.utc)
     try:
-        return datetime(year, month, day, hh, mm, ss, tzinfo=timezone.utc).isoformat()
+        local_dt = datetime(year, month, day, hh, mm, ss, tzinfo=tz)
+        return local_dt.astimezone(timezone.utc).isoformat()
     except ValueError:
         return datetime.now(timezone.utc).isoformat()
 
@@ -255,6 +259,7 @@ def parse_linux_log_line(
     line: str,
     source_name: str,
     default_year: Optional[int] = None,
+    source_tz: Optional[tzinfo] = None,
 ) -> Optional[ParsedAuthEvent]:
     """Parse a single Linux auth.log / secure line for real SSH or PAM login events."""
     text = line.strip()
@@ -275,6 +280,7 @@ def parse_linux_log_line(
             classic_match.group("day"),
             classic_match.group("time"),
             default_year,
+            source_tz=source_tz,
         )
         proc = classic_match.group("proc").strip().lower()
         msg = classic_match.group("msg").strip()
