@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}File Integrity Monitoring — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>File Integrity Monitoring</strong>{% endblock %}
+{% block content %}
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">File Integrity Monitoring</h1>
+    <p class="fg-page-sub">Real-time Watchdog status, SHA-256 baseline monitoring, and detected file changes.</p>
+  </div>
+  <a href="{{ url_for('web.alerts') }}" class="fg-btn">FIM Alerts ({{ fim.open_alerts }} open)</a>
+</div>
+
+{% if not monitor_status.monitoring_active %}
+<div class="fg-notice fg-notice-warn">
+  <span class="fg-status-dot fg-dot-inactive" aria-hidden="true"></span>
+  <span><strong>Monitoring inactive.</strong> Add a monitored path in <a href="{{ url_for('web.settings') }}" class="fg-link-inline">Settings</a> or run a reconciliation scan.</span>
+</div>
+{% endif %}
+
+<section class="fg-kpi-grid" aria-label="File integrity metrics">
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Total Monitored Files</span></div>
+    <div class="fg-kpi-value tabular">{{ fim.total_files }}</div>
+    <div class="fg-kpi-meta">{{ fim.monitored_paths_count }} active path(s)</div>
+  </div>
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Newly Created Files</span></div>
+    <div class="fg-kpi-value tabular {% if fim.created_files > 0 %}fg-ok{% endif %}">{{ fim.created_files }}</div>
+    <div class="fg-kpi-meta">CREATED events</div>
+  </div>
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Modified Files</span></div>
+    <div class="fg-kpi-value tabular {% if fim.modified_files > 0 %}fg-warning{% endif %}">{{ fim.modified_files }}</div>
+    <div class="fg-kpi-meta">MODIFIED events</div>
+  </div>
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Deleted Files</span></div>
+    <div class="fg-kpi-value tabular {% if fim.deleted_files > 0 %}fg-critical{% endif %}">{{ fim.deleted_files }}</div>
+    <div class="fg-kpi-meta">DELETED events</div>
+  </div>
+</section>
+
+<section class="fg-card">
+  <div class="fg-section-head">
+    <div>
+      <h2 class="fg-section-title">Detected File Changes</h2>
+      <p class="fg-section-sub">Actual change records with SHA-256 hashes and integrity status</p>
+    </div>
+    <a href="{{ url_for('web.inventory') }}" class="fg-link-inline">View File Inventory &rarr;</a>
+  </div>
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>File Name</th>
+          <th>File Path</th>
+          <th>SHA-256 Hash</th>
+          <th>Integrity Status</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in recent_changes %}
+        <tr>
+          <td><strong>{{ ev.file_name }}</strong></td>
+          <td class="fg-path-cell mono" title="{{ ev.file_path }}">{{ ev.file_path }}</td>
+          <td class="mono" title="{{ ev.current_hash or '' }}">{{ ev.current_hash | short_hash }}</td>
+          <td>
+            <span class="fg-pill {% if ev.event_type == 'DELETED' %}fg-pill-danger{% elif ev.event_type in ('MODIFIED', 'PERMISSION_CHANGED', 'RENAMED') %}fg-pill-warn{% elif ev.event_type == 'CREATED' %}fg-pill-ok{% else %}fg-pill-info{% endif %}">
+              {{ ev.event_type }}
+            </span>
+          </td>
+          <td class="mono fg-muted">{{ ev.timestamp | fmt_ts }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="fg-empty">No events recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="fg-card fg-mt">
+  <div class="fg-section-head">
+    <h2 class="fg-section-title">Recent Scan Health</h2>
+  </div>
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Scan Type</th>
+          <th>Status</th>
+          <th>Files Scanned</th>
+          <th>Changes Detected</th>
+          <th>Finished Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sc in recent_scans %}
+        <tr>
+          <td class="mono">{{ sc.scan_type }}</td>
+          <td>
+            <span class="fg-pill {% if sc.status == 'COMPLETED' %}fg-pill-ok{% elif sc.status == 'FAILED' %}fg-pill-danger{% else %}fg-pill-info{% endif %}">
+              {{ sc.status }}
+            </span>
+          </td>
+          <td class="tabular">{{ sc.files_scanned }}</td>
+          <td class="tabular">{{ sc.events_detected }}</td>
+          <td class="mono fg-muted">{{ sc.finished_at | fmt_ts }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="fg-empty">No scans recorded yet. Add a monitored path in Settings and run a reconciliation scan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

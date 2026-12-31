@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Events — FileGuard FIM{% endblock %}
-{% block breadcrumb %}FileGuard FIM / <strong>Events</strong>{% endblock %}
+{% block title %}File Events — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>File Events</strong>{% endblock %}
 {% block content %}
 <div class="fg-page-head">
   <div>
-    <h1 class="fg-page-title">File Integrity Events</h1>
+    <h1 class="fg-page-title">File Events</h1>
     <p class="fg-page-sub">All filesystem integrity events recorded in the local SQLite database.</p>
   </div>
-  <a href="{{ url_for('web.alerts') }}" class="fg-btn">Open Alerts ({{ open_alerts_count }})</a>
+  <a href="{{ url_for('web.alerts') }}" class="fg-btn">FIM Alerts ({{ open_alerts_count }} open)</a>
 </div>
 
 <section class="fg-card">

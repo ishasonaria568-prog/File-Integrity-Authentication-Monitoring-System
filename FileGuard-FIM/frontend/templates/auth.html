@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Authentication Monitoring — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>Authentication Monitoring</strong>{% endblock %}
+{% block content %}
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">Authentication Monitoring</h1>
+    <p class="fg-page-sub">Real operating system successful and failed login attempts (Windows Event IDs 4624/4625 &amp; Linux auth logs).</p>
+  </div>
+  <form method="post" action="{{ url_for('web.collect_auth_events') }}">
+    <button type="submit" class="fg-btn fg-btn-primary">Collect Auth Events</button>
+  </form>
+</div>
+
+{% if not collector.available %}
+<div class="fg-notice fg-notice-warn" role="status">
+  <span><strong>{{ collector.status_message }}</strong></span>
+</div>
+{% else %}
+<div class="fg-notice fg-notice-ok" role="status">
+  <span>Collector active &middot; Source: <strong>{{ collector.source_name }}</strong> &middot; Last checked: {{ collector.last_checked_at | fmt_ts }}</span>
+</div>
+{% endif %}
+
+<section class="fg-kpi-grid" aria-label="Authentication metrics">
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Total Login Attempts</span></div>
+    <div class="fg-kpi-value tabular">{{ summary.total_attempts }}</div>
+    <div class="fg-kpi-meta">Real OS events stored</div>
+  </div>
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Successful Logins</span></div>
+    <div class="fg-kpi-value tabular {% if summary.successful_logins > 0 %}fg-ok{% endif %}">{{ summary.successful_logins }}</div>
+    <div class="fg-kpi-meta">Status: SUCCESS</div>
+  </div>
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Failed Logins</span></div>
+    <div class="fg-kpi-value tabular {% if summary.failed_logins > 0 %}fg-critical{% endif %}">{{ summary.failed_logins }}</div>
+    <div class="fg-kpi-meta">Status: FAILED</div>
+  </div>
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top"><span class="fg-kpi-label">Failed Login Alerts</span></div>
+    <div class="fg-kpi-value tabular {% if summary.open_alerts > 0 %}fg-critical{% endif %}">{{ summary.total_alerts }}</div>
+    <div class="fg-kpi-meta"><a href="{{ url_for('web.auth_alerts') }}" class="fg-link-inline">{{ summary.open_alerts }} open alert(s)</a></div>
+  </div>
+</section>
+
+<section class="fg-card">
+  <div class="fg-section-head">
+    <h2 class="fg-section-title">Authentication Activity</h2>
+  </div>
+  <form method="get" action="{{ url_for('web.auth_monitoring') }}" class="fg-toolbar">
+    <input name="search" type="search" class="fg-input" value="{{ filters.search }}" placeholder="Search username, source IP, or event type…" />
+    <select name="status" class="fg-select">
+      <option value="ALL" {% if filters.status == 'ALL' %}selected{% endif %}>All Statuses</option>
+      <option value="SUCCESS" {% if filters.status == 'SUCCESS' %}selected{% endif %}>SUCCESS</option>
+      <option value="FAILED" {% if filters.status == 'FAILED' %}selected{% endif %}>FAILED</option>
+    </select>
+    <button type="submit" class="fg-btn fg-btn-primary">Filter</button>
+    <a href="{{ url_for('web.auth_monitoring') }}" class="fg-btn">Reset</a>
+  </form>
+
+  <div class="fg-muted fg-count-note">Showing {{ items | length }} of {{ total }} authentication event(s)</div>
+
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Username</th>
+          <th>Event Type</th>
+          <th>Source IP</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in items %}
+        <tr>
+          <td class="mono fg-muted">{{ ev.timestamp | fmt_ts }}</td>
+          <td>{{ ev.username or '—' }}</td>
+          <td>{{ ev.event_type }}</td>
+          <td class="mono">{{ ev.source_ip or '—' }}</td>
+          <td>
+            {% if ev.status == 'SUCCESS' %}
+              <span class="fg-pill fg-pill-ok">SUCCESS</span>
+            {% else %}
+              <span class="fg-pill fg-pill-danger">FAILED</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="fg-empty">No authentication events recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="fg-pagination">
+    <span>Page {{ page }} of {{ total_pages }}</span>
+    {% if page > 1 %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.auth_monitoring', search=filters.search, status=filters.status, page=page - 1) }}">Previous</a>
+    {% endif %}
+    {% if page < total_pages %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.auth_monitoring', search=filters.search, status=filters.status, page=page + 1) }}">Next</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

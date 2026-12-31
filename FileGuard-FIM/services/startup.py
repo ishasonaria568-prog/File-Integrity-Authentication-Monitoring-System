@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict
 
 from database.db import DatabaseManager
+from services.auth_service import AuthMonitoringService
 from services.monitor_service import MonitorService
 
 
@@ -20,12 +21,16 @@ class AppContext:
     config: Dict[str, object]
     db: DatabaseManager
     monitor_service: MonitorService
+    auth_service: AuthMonitoringService
 
     def shutdown(self) -> None:
         try:
-            self.monitor_service.stop()
+            self.auth_service.stop()
         finally:
-            self.db.dispose()
+            try:
+                self.monitor_service.stop()
+            finally:
+                self.db.dispose()
 
 
 def configure_logging(base_dir: Path, config: Dict[str, object]) -> None:
@@ -85,9 +90,11 @@ def bootstrap_application(
         config=config,
         db=db,
     )
+    auth_service = AuthMonitoringService(db=db, config=config)
 
     if auto_start_monitor:
         monitor_service.start()
+        auth_service.start()
 
     return AppContext(
         base_dir=base_dir,
@@ -95,4 +102,5 @@ def bootstrap_application(
         config=config,
         db=db,
         monitor_service=monitor_service,
+        auth_service=auth_service,
     )

@@ -37,4 +37,5 @@ echo "Initializing SQLite database schema..."
 "${PROJECT_ROOT}/venv/bin/python" -c "from pathlib import Path; from services.startup import bootstrap_application; ctx = bootstrap_application(Path('.'), Path('config.json'), auto_start_monitor=False); ctx.shutdown(); print('Database initialized successfully.')"
 
 echo "=== Installation Complete ==="
+echo "Note: For read-only auth log collection (/var/log/auth.log or /var/log/secure), add your user to the 'adm' group (or 'systemd-journal' if using systemd-python)."
 echo "Start FileGuard FIM with: ./scripts/start_linux.sh"

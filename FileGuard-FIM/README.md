@@ -1,6 +1,6 @@
 # FileGuard FIM
 
-**Version:** `1.0.0`  
+**Version:** `1.1.0`  
 **Author:** Isha Sonaria  
 **GitHub:** https://github.com/ishasonaria568-prog  
 **Organization:** VRSecurity Organisation  
@@ -9,339 +9,107 @@
 
 ---
 
-## 1. Introduction
+## Introduction
 
-**FileGuard FIM** is a standalone, local-first **File Integrity Monitoring (FIM)** web application built with **Python Flask**, **SQLAlchemy**, **SQLite (WAL mode)**, **Watchdog**, and a **pure HTML5 + CSS3 interface with zero JavaScript**.
+**FileGuard FIM** is a simple, local-first security monitoring application built with **Python Flask**, **SQLAlchemy**, **SQLite (WAL mode)**, **Watchdog**, and a **pure HTML5 + CSS3 interface (zero JavaScript)**.
 
-Every card, alert severity bar, scan row, and event record displayed in the dashboard comes strictly from the local SQLite database and live monitoring service. There is no dummy data, no placeholder alerts, no Threat Detection module, and no external CDN dependency.
+It focuses on **ONLY TWO** practical monitoring modules:
 
----
+1. **File Integrity Monitoring (FIM)** — Real-time Watchdog watching, chunked SHA-256 hashing, trusted baselines, baseline authorization, reconciliation scanning, file inventory, file events, and core FIM alerts.
+2. **Authentication Monitoring and Alerts** — Read-only OS login monitoring for **Windows Security Event Logs** (`4624` successful logon, `4625` failed logon) and **Linux/Kali authentication logs** (`/var/log/auth.log`, `/var/log/secure`, and optional `systemd journal`), with **strict 1-to-1 alerts generated only from real failed authentication events**.
 
-## 2. Project Purpose
-
-Unauthorized or accidental modifications to configuration files, scripts, credentials, or application directories are common indicators of system tampering or misconfiguration. FileGuard FIM provides a lightweight, transparent, beginner-friendly monitoring tool that establishes trusted **SHA-256** baselines, detects filesystem changes in real time and via reconciliation scans, stores an auditable event history, and surfaces actionable alerts through a bright, minimal web dashboard.
-
----
-
-## 3. Key Features
-
-- **Real-Time Filesystem Monitoring** — Uses Watchdog to detect file/directory creation, modification, deletion, and renaming across configured paths.
-- **Stable SHA-256 Hashing** — Streams files in configurable chunks with retry stabilization before recording hashes.
-- **Trusted Baseline & Explicit Authorization** — Separates the live `file_inventory` table from the trusted `baselines` table and requires an explicit reviewer name to authorize baseline updates (`baseline_audit`).
-- **Reconciliation Scanning** — Runs periodic background scans and on-demand manual scans (`Run Reconciliation Scan` button, `POST /scan`) to catch changes missed between restarts or watcher interruptions.
-- **Rule-Based Alerting** — Evaluates configurable path/event severity rules (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `INFO`) with deduplication, acknowledgement, resolution, and full lifecycle history (`alert_history`).
-- **Monitored Path & Settings Management** — Add, label, mark critical, pause/resume, or remove monitored paths; tune scan intervals, exclusions, notification preferences, retention days, and trigger SQLite backups.
-- **REST API** — Local JSON endpoints under `/api/*` (`/api/health`, `/api/dashboard`, `/api/inventory`, `/api/baseline/authorize`, `/api/baseline/audit`, `/api/events`, `/api/alerts`, `/api/scan`, `/api/backup`, `/api/paths`, `/api/settings`).
-- **Bright, Zero-JavaScript UI** — Clean SaaS-style layout built exclusively with HTML5, CSS3, and Jinja2 templates using inline SVG icons and a strict Content Security Policy.
-- **Cross-Platform** — Runs locally on **Windows 10/11** and **Linux / Kali Linux**.
+There is **no** Threat Detection suite, Threat Hunting, MITRE ATT&CK, GRC Overview, Detection Rules, unnecessary charts, or dummy/fake data.
 
 ---
 
-## 4. Technology Stack
+## Sidebar Navigation (7 Items)
 
-| Layer | Technology |
-| --- | --- |
-| Backend Framework | Python 3.11+ (recommended 3.12 / 3.13), Flask `>=3.0.3,<4.0` |
-| ORM & Database | SQLAlchemy `>=2.0.30,<3.0`, SQLite 3 (WAL mode, foreign keys enabled) |
-| Real-Time Monitoring | Watchdog `>=4.0.2,<7.0` |
-| Frontend | Pure HTML5, CSS3, Jinja2 server-rendered templates (zero JavaScript, zero external CDNs) |
-| Testing | `pytest >=8.2.0,<9.0` and Python standard-library `unittest` |
+1. **Dashboard (`/`)** — Two clear real-data sections:
+   - **Section A: File Integrity Monitoring** (`Monitored Files`, `Created Files`, `Modified Files`, `Deleted Files`)
+   - **Section B: Authentication Monitoring** (`Total Login Attempts`, `Successful Login Attempts`, `Failed Login Attempts`, `Authentication Alerts`)
+2. **File Integrity Monitoring (`/fim`)** — Live FIM counters, detected file changes (`File Name`, `File Path`, `SHA-256 Hash`, `Integrity Status`, `Timestamp`), recent scan health, and link to core **FIM Alerts (`/alerts`)**.
+3. **File Inventory (`/inventory`)** — Tracked files comparing current vs. baseline SHA-256 hashes, explicit baseline authorization, and audit trail.
+4. **File Events (`/events`)** — Filterable persisted filesystem events plus quick access to core **FIM Alerts (`/alerts`)**.
+5. **Authentication Monitoring (`/auth`)** — 4 stat cards (`Total Login Attempts`, `Successful Logins`, `Failed Logins`, `Failed Login Alerts`), **Collect Auth Events** button (`POST /auth/collect`), honest collector status, and simple activity table (`Timestamp`, `Username`, `Event Type`, `Source IP`, `Status`: `SUCCESS` / `FAILED`).
+6. **Authentication Alerts (`/auth-alerts`)** — Dedicated alerts generated **only** from actual failed authentication events (`Timestamp`, `Username`, `Source IP`, `Event Details`, `Alert Status`, Acknowledge/Resolve actions).
+7. **Settings (`/settings`)** — Monitored paths, FIM scan intervals/exclusions, automatic auth collection toggle/interval, notifications, retention, and SQLite backup creation.
 
-No JavaScript frameworks, CSS frameworks (Bootstrap/Tailwind), jQuery, `pywin32`, or `systemd-python` are required.
-
----
-
-## 5. Project Architecture
-
-```text
-User Browser (HTML5 + CSS3, zero JS)
-        │
-        ▼
-Flask Web Blueprint (backend/routes.py) & REST API (backend/api.py)
-        │
-        ▼
-Application Services (services/)
-  ├── startup.py          Bootstrap config, logging, DB, MonitorService
-  ├── monitor_service.py  Coordinates Watchdog, scanner, baseline, alerts
-  ├── scheduler.py        Periodic reconciliation timer thread
-  ├── alert_manager.py    Alert persistence, acknowledge/resolve lifecycle
-  └── notification.py     Optional OS desktop & sound notifications
-        │
-        ▼
-Core FIM Engine (core/)
-  ├── monitor.py          Watchdog real-time observer wrapper
-  ├── scanner.py          Directory walker with exclusion filtering
-  ├── hasher.py           Chunked SHA-256 hashing with stabilization retries
-  ├── baseline.py         Trusted baseline CRUD & authorization audit
-  ├── integrity.py        Baseline-to-current hash/permission comparison
-  ├── event_processor.py  Debouncing, rename correlation & event normalization
-  ├── reconciler.py       Full baseline vs. disk reconciliation scanner
-  ├── alert_rules.py      Rule loading & severity validation
-  ├── alert_engine.py     Rule matching & deduplication
-  └── exclusions.py       Glob pattern & directory exclusion matcher
-        │
-        ▼
-SQLite Database (database/db.py, models.py, alert_models.py)
-```
+Footer attribution: **Developed by Isha Sonaria**.
 
 ---
 
-## 6. Folder Structure
+## Technology Stack
 
-```text
-FileGuard-FIM/
-├── app.py                        # Flask application entry point
-├── config.json                   # Default app, monitoring, alert, notification & DB config
-├── requirements.txt              # Actual Python runtime & test dependencies
-├── pytest.ini                    # pytest configuration (pythonpath = .)
-├── LICENSE                       # MIT License
-├── .gitignore                    # Excludes venvs, caches, DBs, logs, secrets & temp files
-├── README.md                     # Project documentation
-├── backend/
-│   ├── app.py                    # Flask app factory (templates, static, CSP, blueprints)
-│   ├── routes.py                 # 5 server-rendered HTML routes & form handlers
-│   ├── api.py                    # REST API blueprint (/api/*)
-│   └── security.py               # Input/path validation & zero-JS CSP headers
-├── core/                         # Core FIM engine (hasher, scanner, monitor, reconciler, alerts)
-├── database/
-│   ├── db.py                     # SQLite engine, WAL mode, session scope & backup helper
-│   ├── models.py                 # Core ORM models (paths, inventory, baselines, events, scans)
-│   ├── alert_models.py           # Alert & AlertHistory ORM models
-│   └── migrations/
-├── services/                     # Startup bootstrap, monitoring coordinator, scheduler, alerts
-├── frontend/
-│   ├── templates/
-│   │   ├── base.html             # Bright sidebar (5 links), top bar, scan button, footer
-│   │   ├── dashboard.html        # 8 KPI cards, severity bars, scan health, recent activity
-│   │   ├── inventory.html        # Tracked files, hash comparison, baseline authorization
-│   │   ├── events.html           # Filterable integrity event log
-│   │   ├── alerts.html           # Filterable alerts, history, acknowledge/resolve actions
-│   │   └── settings.html         # Monitored paths, scan/exclusion/retention settings, backup
-│   └── static/
-│       ├── css/
-│       │   ├── style.css         # Bright palette, layout shell, sidebar, topbar, forms, buttons
-│       │   └── dashboard.css     # KPI cards, HTML5 <progress> severity bars, tables, pills
-│       └── assets/
-├── scripts/
-│   ├── install_windows.ps1       # Windows venv, pip install & DB initialization script
-│   ├── start_windows.ps1         # Windows startup script
-│   ├── install_linux.sh          # Linux/Kali venv, pip install & DB initialization script
-│   └── start_linux.sh            # Linux/Kali startup script
-└── tests/
-    ├── test_alerts.py
-    ├── test_api.py
-    ├── test_baseline.py
-    ├── test_events.py
-    ├── test_hasher.py
-    ├── test_monitor.py
-    ├── test_reconciliation.py
-    ├── test_scanner.py
-    ├── test_ui_audit.py          # Pure-Python static audit (5 nav items, bright palette, zero JS)
-    └── test_web_integration.py   # Flask + SQLAlchemy end-to-end UI workflow tests
-```
+- **Backend:** Python 3.11+ (recommended 3.12 / 3.13), `Flask`, `SQLAlchemy`, `watchdog`
+- **Windows Auth Collector (Read-Only):** `pywin32` (`win32evtlog`) reading Event IDs `4624` and `4625` via `EventRecordID` cursor (never modifies audit policies)
+- **Linux/Kali Auth Collector (Read-Only):** Incremental pure-Python reader for `/var/log/auth.log` or `/var/log/secure` (`inode:offset` cursor with rotation/truncation recovery) plus optional `systemd-python` fallback (never runs `sudo` or shell commands)
+- **Database:** SQLite 3 (WAL mode, foreign keys enabled)
+- **Frontend:** Pure HTML5 + CSS3 rendered via Flask Jinja2 (zero JavaScript, zero frameworks, zero external CDNs)
+- **Testing:** `unittest` (pure-Python parser & UI audits) and `pytest` (full Flask/SQLAlchemy/FIM suite)
 
 ---
 
-## 7. Installation Instructions
+## Installation & Running
 
-**Prerequisites:** Python **3.11 or newer** (3.12 or 3.13 recommended) with `venv` and `pip`.
-
-Clone the repository and enter the `FileGuard-FIM` directory:
-
-```bash
-git clone https://github.com/ishasonaria568-prog/FileGuard-FIM-Advanced.git
-cd FileGuard-FIM-Advanced/FileGuard-FIM
-```
-
----
-
-## 8. Windows 10 / 11 Setup
-
-Using PowerShell:
+### Windows 10 / 11 (PowerShell)
 
 ```powershell
+cd FileGuard-FIM
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-pip install --upgrade pip
 pip install -r requirements.txt
 pytest -q
+python app.py
 ```
 
-Or run the automated installer script:
+For read-only Windows Security Event Log access (`4624` / `4625`), add your Windows account to the **Event Log Readers** group (from an Administrator PowerShell: `net localgroup "Event Log Readers" "$env:USERNAME" /add`), then sign out and back in.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install_windows.ps1
-```
+Or use the scripts: `.\scripts\install_windows.ps1` and `.\scripts\start_windows.ps1`.
 
----
-
-## 9. Linux / Kali Linux Setup
-
-Using Bash:
+### Linux / Kali Linux (Bash)
 
 ```bash
+cd FileGuard-FIM
 python3 -m venv venv
 source venv/bin/activate
-python -m pip install --upgrade pip
 pip install -r requirements.txt
+# Optional when /var/log/auth.log and /var/log/secure do not exist:
+# pip install "systemd-python>=235"
 pytest -q
+python3 app.py
 ```
 
-Or run the automated installer script:
+For read-only auth log access, add your user to `adm` (`sudo usermod -aG adm "$USER"`)—or `systemd-journal` if using `systemd-python`—then log out and back in.
 
-```bash
-chmod +x scripts/install_linux.sh scripts/start_linux.sh
-./scripts/install_linux.sh
-```
+Or use the scripts: `./scripts/install_linux.sh` and `./scripts/start_linux.sh`.
 
----
-
-## 10. How to Start the Application
-
-- **Windows (manual):** `python app.py` (with `venv` activated)
-- **Windows (script):** `.\scripts\start_windows.ps1`
-- **Linux / Kali (manual):** `python3 app.py` (with `venv` activated)
-- **Linux / Kali (script):** `./scripts/start_linux.sh`
-
-Then open **`http://127.0.0.1:5000/`** in your browser.
-
-The application binds to `127.0.0.1:5000` by default (configurable via `config.json` or the `FILEGUARD_CONFIG` environment variable).
+Open **`http://127.0.0.1:5000/`** in your browser.
 
 ---
 
-## 11. How to Add Monitored Paths
+## Database Tables (`data/fileguard.db`)
 
-1. Click **Settings** in the left sidebar (`/settings`).
-2. Under **Monitored Paths**, enter an **absolute directory or file path** (for example `C:\Configs` or `/home/user/watched`).
-3. Optionally enter a friendly **Label** and check **Critical** for high-sensitivity directories.
-4. Click **Add Path**.
-   - FileGuard FIM validates that the path exists, is readable, is not the filesystem root, and is not the app's own `data/` or `logs/` directory.
-   - Watchdog watchers restart and an **initial baseline scan** runs automatically to populate `file_inventory` and `baselines`.
-
----
-
-## 12. How to Run Reconciliation Scans
-
-- Click the blue **Run Reconciliation Scan** button in the top bar from any page (`POST /scan`).
-- FileGuard FIM walks every enabled monitored path, computes SHA-256 hashes, compares each file against the stored baseline and inventory, records any `CREATED`, `MODIFIED`, `DELETED`, `RENAMED`, or `PERMISSION_CHANGED` events, triggers matching alerts, and logs a row in `scan_history`.
-- Periodic background reconciliation scans also run automatically according to **Reconciliation Interval (seconds)** in **Settings** (default: `60` seconds).
+- **FIM Tables:** `monitored_paths`, `file_inventory`, `baselines`, `baseline_audit`, `events`, `alerts`, `alert_history`, `configurations`, `scan_history`, `system_status`
+- **Auth Tables:**
+  - `auth_events` — Real collected login events with deterministic SHA-256 `event_id` primary key preventing duplicates
+  - `auth_alerts` — Failed-login alerts with a **UNIQUE** foreign key to `auth_events.event_id` enforcing strict 1-to-1 correspondence
+  - `auth_collector_state` — Saved OS collector cursor (`EventRecordID`, `inode:offset`, or journal cursor), availability state, and last error/check timestamp
 
 ---
 
-## 13. How File Integrity Monitoring Works
+## Empty States & Honest Status
 
-1. **Baseline Establishment:** Adding a monitored path triggers an initial scan that hashes every non-excluded file using SHA-256 and records it in both `file_inventory` and `baselines`.
-2. **Continuous Watching:** Watchdog monitors enabled directories for real-time filesystem notifications, debounces rapid writes, and correlates delete+create pairs into `RENAMED` events when possible.
-3. **Hash Verification:** File metadata and SHA-256 hashes are re-read after a short stabilization delay (`stable_hash_delay_ms`) and compared against `baselines` to detect content or permission changes.
-4. **Alert Generation:** Detected integrity events pass through configured rules in `config.json`. Matching rules create alerts in `alerts` with deduplication (`dedup_window_seconds`) and an initial entry in `alert_history`.
-5. **Baseline Authorization:** When a file change is legitimate, open **Inventory**, expand **Authorize** on that row, enter a **Reviewer name** and optional **Reason**, and click **Trust Current Hash** to update the trusted baseline and append an audit record to `baseline_audit`.
-
----
-
-## 14. Dashboard Explanation
-
-The sidebar contains **5 navigation items**:
-
-1. **Dashboard (`/`)**
-   - **8 KPI Cards:** `Monitored Files`, `Total Events`, `Open Alerts`, `Critical Alerts`, `Created Files`, `Modified Files`, `Deleted Files`, and `Monitor Status` (with last successful scan timestamp).
-   - **Alert Severity:** Pure HTML5 `<progress>` horizontal bars showing real counts for `Critical`, `High`, `Medium`, `Low`, and `Info` (displays `"No alerts recorded yet."` when empty).
-   - **Recent Scan Health:** Latest 5 scans (`Scan Type`, `Status`, `Files Scanned`, `Changes Detected`, `Finished Time`).
-   - **Recent File Activity:** Latest 10 events (`Timestamp`, `Event Type`, `File Name`, `Source`, `SHA-256`).
-2. **Inventory (`/inventory`)** — Search, filter by baseline status, sort, compare current vs. baseline SHA-256 hashes, authorize trusted updates, and view the **Baseline Authorization Audit Trail**.
-3. **Events (`/events`)** — Filter persisted integrity events by keyword, event type, and source (`WATCHDOG`, `RECONCILIATION`, `RECOVERY_SCAN`, `MANUAL_SCAN`, `SYSTEM`).
-4. **Alerts (`/alerts`)** — Filter alerts by keyword, severity, and status (`OPEN`, `ACKNOWLEDGED`, `RESOLVED`); expand **Details & History**; click **Acknowledge** or **Resolve**.
-5. **Settings (`/settings`)** — Manage monitored paths, configure reconciliation interval, database retention, alert deduplication window, exclusion patterns/directories, notification toggles, and create on-demand SQLite backups.
-
-### Color Palette
-
-| Role | Hex |
-| --- | --- |
-| Main Background | `#F5F8FC` |
-| Sidebar & Cards | `#FFFFFF` |
-| Primary Blue | `#2563EB` |
-| Secondary Blue | `#60A5FA` |
-| Main Text | `#172033` |
-| Secondary / Muted Text | `#64748B` |
-| Success | `#16A34A` |
-| Warning | `#F59E0B` |
-| Critical | `#DC2626` |
-| Borders | `#E2E8F0` |
+- No authentication events: `"No authentication events recorded yet."`
+- No authentication log access / unsupported OS: `"Authentication monitoring unavailable. Check permissions and log source configuration."`
+- No authentication alerts: `"No authentication alerts recorded yet."`
+- No FIM events: `"No events recorded yet."`
+- No FIM scans: `"No scans recorded yet. Add a monitored path in Settings and run a reconciliation scan."`
+- Watchers inactive: `"Monitoring inactive."`
 
 ---
 
-## 15. Database Information
+## Author & Changelog
 
-- **Engine:** SQLite 3 managed via SQLAlchemy (`database/db.py`)
-- **Default Path:** `FileGuard-FIM/data/fileguard.db` (created automatically on first run; ignored by Git)
-- **Backup Directory:** `FileGuard-FIM/data/backups/`
-- **Pragmas:** `foreign_keys=ON`, `busy_timeout=30000`, `journal_mode=WAL`, `synchronous=NORMAL`
-
-| Table | Purpose |
-| --- | --- |
-| `monitored_paths` | Configured directories/files, labels, critical flags, enabled state |
-| `file_inventory` | Latest observed metadata, SHA-256 hash, permissions, and baseline status per file |
-| `baselines` | Trusted baseline SHA-256 hash, metadata, authorizer, and version per file |
-| `baseline_audit` | Immutable log of baseline authorizations (`previous_hash`, `new_hash`, `authorized_by`, `reason`) |
-| `events` | Recorded filesystem integrity events and scan completion events |
-| `alerts` | Alert records linked to `events.event_id`, severity, acknowledgement & resolution fields |
-| `alert_history` | Lifecycle audit entries linked to `alerts.alert_id` |
-| `configurations` | Persisted configuration snapshots |
-| `scan_history` | History of initial, periodic, and manual reconciliation scans |
-| `system_status` | Latest watcher health, scan status, and error tracking |
-
----
-
-## 16. Screenshots
-
-Screenshots are not currently bundled in this repository. After running `python app.py` locally at `http://127.0.0.1:5000/`, you can capture and place PNGs under `frontend/static/assets/` (for example: `dashboard.png`, `inventory.png`, `events.png`, `alerts.png`, `settings.png`) and embed them here.
-
----
-
-## 17. Troubleshooting
-
-- **ModuleNotFoundError (flask / sqlalchemy / watchdog):** Make sure your virtual environment is activated and run `pip install -r requirements.txt` inside `FileGuard-FIM/`.
-- **Old dark UI or Threat Detection still visible:** Confirm you pulled the latest commit, cleared your browser cache (`Ctrl+Shift+R`), stopped any older `python app.py` process still running on port `5000`, and started `FileGuard-FIM/app.py`.
-- **Path rejected when adding a monitored path:** Ensure the path exists, is readable by your user, is not a filesystem root (`/` or `C:\`), and is not inside `FileGuard-FIM/data` or `FileGuard-FIM/logs`.
-- **Monitoring shows Inactive:** Check that at least one monitored path is enabled in **Settings** and that `enable_realtime_watchdog` or `enable_periodic_reconciliation` is `true` in `config.json`.
-- **Port 5000 already in use:** Stop the existing process or change `"port"` in `config.json`.
-
----
-
-## 18. Limitations
-
-- Designed as a **local single-user endpoint monitoring tool** bound to `127.0.0.1:5000` (no built-in user authentication, RBAC, or multi-tenant deployment).
-- Does **not** include OS authentication log monitoring, SIEM correlation, Threat Hunting, MITRE ATT&CK mapping, or GRC modules.
-- Desktop notifications rely on `notify-send` (Linux) or PowerShell Toast notifications (Windows) when enabled in Settings.
-- SQLite is intended for single-host workloads; very large filesystem trees (hundreds of thousands of files) will scan more slowly depending on disk I/O and `max_file_size_mb`.
-
----
-
-## 19. Future Improvements
-
-- Optional authentication and role-based access control for networked deployments.
-- CSV/JSON export of inventory, events, and alert reports directly from the UI.
-- Configurable alert rule editor in the **Settings** page (currently edited in `config.json` or via `PUT /api/settings`).
-- Automated scheduled database retention pruning job wired to `retention_days`.
-- Captured dashboard screenshots in this README.
-
----
-
-## 20. Changelog & Author
-
-### Changelog
-
-- **`v1.0.0` (2026-12-30)**
-  - Redesigned UI with a bright, minimal enterprise SaaS theme using pure HTML5 + CSS3 (zero JavaScript, zero external CDNs).
-  - Removed Threat Detection, Authentication Monitoring, MITRE ATT&CK, GRC Overview, and duplicate `/fim` UI routes and unused modules (`core/auth_monitoring/`, `core/mitre.py`, `core/grc.py`, `database/auth_models.py`, `services/auth_service.py`).
-  - Simplified navigation to 5 core FIM pages: **Dashboard**, **Inventory**, **Events**, **Alerts**, and **Settings**.
-  - Added 8 real SQLite KPI cards, HTML5 `<progress>` Alert Severity bars, Recent Scan Health, and Recent File Activity with honest empty states.
-  - Removed unused `pywin32` and `systemd-python` entries from `requirements.txt`.
-  - Cleaned stale `__pycache__` artifacts and empty `docs/` folder, and updated documentation and UI audit tests.
-
-### Author
-
-- **Name:** Isha Sonaria
-- **Organization:** VRSecurity Organisation
-- **Project Guide:** Mr. Akshar Sudra
+- **Author:** Isha Sonaria — VRSecurity Organisation (Guide: Mr. Akshar Sudra)
 - **GitHub:** https://github.com/ishasonaria568-prog
-- **License:** MIT — Copyright (c) 2026 Isha Sonaria.
+- **`v1.1.0` (2026-12-30):** Simplified FileGuard FIM to strictly two modules (**File Integrity Monitoring** + **Authentication Monitoring and Alerts**) with a 7-item bright zero-JS sidebar, real Windows `4624`/`4625` and Linux `/var/log/auth.log` / `/var/log/secure` / `systemd journal` read-only collectors, deterministic deduplication, 1-to-1 failed-login alerts, and unit/UI/integration tests.

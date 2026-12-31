@@ -14,6 +14,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from database import alert_models as _alert_models  # noqa: F401
+from database import auth_models as _auth_models  # noqa: F401
 from database.models import Base
 
 logger = logging.getLogger("fileguard.database")

@@ -6,6 +6,7 @@
 {% set app_cfg = cfg.get('app', {}) %}
 {% set alert_cfg = cfg.get('alerts', {}) %}
 {% set notif = cfg.get('notifications', {}) %}
+{% set auth_cfg = cfg.get('auth_monitoring', {}) %}
 
 <div class="fg-page-head">
   <div>
@@ -69,7 +70,7 @@
 
 <section class="fg-card fg-mt">
   <div class="fg-section-head">
-    <h2 class="fg-section-title">Scanning, Exclusions, Notifications &amp; Retention</h2>
+    <h2 class="fg-section-title">FIM &amp; Authentication Monitoring Settings</h2>
   </div>
   <form method="post" action="{{ url_for('web.save_settings') }}" class="fg-form-grid">
     <label class="fg-field">
@@ -85,6 +86,10 @@
       <input name="dedup_window_seconds" class="fg-input" type="number" min="0" max="3600" value="{{ alert_cfg.get('dedup_window_seconds', 30) }}" required />
     </label>
     <label class="fg-field">
+      <span>Auth Log Collection Interval (seconds)</span>
+      <input name="auth_collection_interval_seconds" class="fg-input" type="number" min="15" max="3600" value="{{ auth_cfg.get('collection_interval_seconds', 60) }}" required />
+    </label>
+    <label class="fg-field">
       <span>Minimum Desktop Notification Severity</span>
       {% set cur_sev = notif.get('min_severity', 'MEDIUM') %}
       <select name="min_severity" class="fg-select">
@@ -94,6 +99,10 @@
         <option value="CRITICAL" {% if cur_sev == 'CRITICAL' %}selected{% endif %}>Critical</option>
       </select>
     </label>
+    <div class="fg-field">
+      <span>Authentication Collector Status</span>
+      <div class="fg-muted">{% if collector.available %}Active ({{ collector.source_name }}){% else %}Unavailable ({{ collector.source_name }}){% endif %}</div>
+    </div>
     <label class="fg-field fg-col-span-2">
       <span>Excluded File Patterns (comma-separated)</span>
       <input name="excluded_patterns" class="fg-input mono" type="text" value="{{ mon.get('excluded_patterns', []) | join(', ') }}" />
@@ -102,6 +111,7 @@
       <span>Excluded Directories (comma-separated)</span>
       <input name="excluded_directories" class="fg-input mono" type="text" value="{{ mon.get('excluded_directories', []) | join(', ') }}" />
     </label>
+    <label class="fg-checkbox"><input name="auth_enabled" type="checkbox" {% if auth_cfg.get('enabled', True) %}checked{% endif %} /> Enable Automatic Authentication Log Collection</label>
     <label class="fg-checkbox"><input name="desktop_enabled" type="checkbox" {% if notif.get('desktop_enabled') %}checked{% endif %} /> Enable OS Desktop Notifications</label>
     <label class="fg-checkbox"><input name="sound_enabled" type="checkbox" {% if notif.get('sound_enabled') %}checked{% endif %} /> Enable Sound Notification</label>
     <div class="fg-col-span-2 fg-actions-row">

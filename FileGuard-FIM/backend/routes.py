@@ -1,4 +1,4 @@
-"""Pure server-rendered Flask HTML routes and POST form handlers for FileGuard FIM (ZERO JavaScript)."""
+"""Pure server-rendered Flask HTML routes for FileGuard FIM (FIM + Authentication Monitoring, ZERO JavaScript)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from sqlalchemy import asc, desc, func, or_
 from backend.security import validate_interval, validate_monitored_path, validate_severity
 from core.hasher import utc_now_iso
 from database.alert_models import Alert, AlertHistory
+from database.auth_models import AuthAlert, AuthEvent
 from database.models import (
     BaselineAudit,
     BaselineEntry,
@@ -23,13 +24,7 @@ from database.models import (
 )
 from services.startup import AppContext
 
-_SEVERITY_LEVELS = (
-    ("CRITICAL", "Critical", "critical"),
-    ("HIGH", "High", "high"),
-    ("MEDIUM", "Medium", "medium"),
-    ("LOW", "Low", "low"),
-    ("INFO", "Info", "info"),
-)
+_FIM_CHANGE_TYPES = ("CREATED", "MODIFIED", "DELETED", "RENAMED", "PERMISSION_CHANGED")
 
 
 def _parse_page(raw: object, default: int = 1) -> int:
@@ -53,10 +48,9 @@ def _safe_redirect_back(default_endpoint: str, notice: str, is_error: bool = Fal
     return redirect(url_for(default_endpoint, notice=notice, notice_error=flag))
 
 
-def _load_dashboard_data(db, service) -> Dict[str, object]:
+def _load_fim_summary(db, service) -> Dict[str, object]:
     with db.session_scope() as session:
         total_files = session.query(func.count(FileInventory.id)).scalar() or 0
-        total_events = session.query(func.count(FileEvent.event_id)).scalar() or 0
         created = session.query(func.count(FileEvent.event_id)).filter(FileEvent.event_type == "CREATED").scalar() or 0
         modified = session.query(func.count(FileEvent.event_id)).filter(FileEvent.event_type == "MODIFIED").scalar() or 0
         deleted = session.query(func.count(FileEvent.event_id)).filter(FileEvent.event_type == "DELETED").scalar() or 0
@@ -66,54 +60,32 @@ def _load_dashboard_data(db, service) -> Dict[str, object]:
             .scalar()
             or 0
         )
-        critical_alerts = (
-            session.query(func.count(Alert.alert_id))
-            .filter(Alert.resolved.is_(False), Alert.severity == "CRITICAL")
-            .scalar()
-            or 0
-        )
         monitored_paths_count = (
             session.query(func.count(MonitoredPath.id))
             .filter(MonitoredPath.enabled.is_(True))
             .scalar()
             or 0
         )
-
-        sev_rows = (
-            session.query(Alert.severity, func.count(Alert.alert_id))
-            .group_by(Alert.severity)
+        recent_changes = (
+            session.query(FileEvent)
+            .filter(FileEvent.event_type.in_(_FIM_CHANGE_TYPES))
+            .order_by(desc(FileEvent.timestamp))
+            .limit(20)
             .all()
         )
-        sev_map = {str(row[0]).upper(): int(row[1]) for row in sev_rows}
-
         recent_scans = session.query(ScanHistory).order_by(desc(ScanHistory.id)).limit(5).all()
-        recent_events = session.query(FileEvent).order_by(desc(FileEvent.timestamp)).limit(10).all()
         status = session.get(SystemStatus, 1)
-
-    total_alerts = sum(sev_map.values())
-    severity_max = max([sev_map.get(key, 0) for key, _, _ in _SEVERITY_LEVELS] + [1])
-    severity_items = [
-        {
-            "key": key,
-            "label": label,
-            "slug": slug,
-            "count": sev_map.get(key, 0),
-        }
-        for key, label, slug in _SEVERITY_LEVELS
-    ]
 
     monitoring_active = bool(service.realtime_monitor.is_running or service.scheduler.is_running)
     return {
-        "summary": {
-            "total_files": total_files,
-            "total_events": total_events,
-            "open_alerts": open_alerts,
-            "critical_alerts": critical_alerts,
-            "created_files": created,
-            "modified_files": modified,
-            "deleted_files": deleted,
-            "monitored_paths_count": monitored_paths_count,
-        },
+        "total_files": total_files,
+        "created_files": created,
+        "modified_files": modified,
+        "deleted_files": deleted,
+        "open_alerts": open_alerts,
+        "monitored_paths_count": monitored_paths_count,
+        "recent_changes": recent_changes,
+        "recent_scans": recent_scans,
         "monitor_status": {
             "monitoring_active": monitoring_active,
             "watchdog_healthy": service.realtime_monitor.is_running,
@@ -126,17 +98,13 @@ def _load_dashboard_data(db, service) -> Dict[str, object]:
                 or (status.last_error if status else None)
             ),
         },
-        "severity_items": severity_items,
-        "total_alerts": total_alerts,
-        "severity_max": severity_max,
-        "recent_scans": recent_scans,
-        "recent_events": recent_events,
     }
 
 
 def create_web_blueprint(context: AppContext) -> Blueprint:
     bp = Blueprint("web", __name__)
     service = context.monitor_service
+    auth = context.auth_service
     db = context.db
 
     @bp.app_template_filter("format_bytes")
@@ -159,20 +127,30 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
             return "—"
         return str(value)[:19].replace("T", " ")
 
-    # 1. Dashboard — Real SQLite metrics only
+    # 1. Dashboard — Two clear sections: A (FIM) and B (Authentication Monitoring)
     @bp.get("/")
     def dashboard() -> str:
-        data = _load_dashboard_data(db, service)
+        fim = _load_fim_summary(db, service)
+        auth_summary = auth.get_summary()
         return render_template(
             "dashboard.html",
             active_nav="dashboard",
-            summary=data["summary"],
-            monitor_status=data["monitor_status"],
-            severity_items=data["severity_items"],
-            total_alerts=data["total_alerts"],
-            severity_max=data["severity_max"],
-            recent_scans=data["recent_scans"],
-            recent_events=data["recent_events"],
+            fim=fim,
+            monitor_status=fim["monitor_status"],
+            auth=auth_summary,
+        )
+
+    # 2. File Integrity Monitoring — Status, metrics, detected changes & scan health
+    @bp.get("/fim")
+    def fim() -> str:
+        fim_data = _load_fim_summary(db, service)
+        return render_template(
+            "fim.html",
+            active_nav="fim",
+            fim=fim_data,
+            monitor_status=fim_data["monitor_status"],
+            recent_changes=fim_data["recent_changes"],
+            recent_scans=fim_data["recent_scans"],
         )
 
     @bp.post("/scan")
@@ -186,14 +164,17 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
         ref = (request.form.get("next") or "").strip()
         allowed = {
             "/": "web.dashboard",
+            "/fim": "web.fim",
             "/inventory": "web.inventory",
             "/events": "web.events",
             "/alerts": "web.alerts",
+            "/auth": "web.auth_monitoring",
+            "/auth-alerts": "web.auth_alerts",
             "/settings": "web.settings",
         }
-        return _safe_redirect_back(allowed.get(ref, "web.dashboard"), msg)
+        return _safe_redirect_back(allowed.get(ref, "web.fim"), msg)
 
-    # 2. Inventory — Monitored files + baseline SHA-256 comparison
+    # 3. File Inventory — Tracked files + baseline SHA-256 comparison
     @bp.get("/inventory")
     def inventory() -> str:
         search = (request.args.get("search") or "").strip()
@@ -246,14 +227,7 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
 
             recent_audit = session.query(BaselineAudit).order_by(desc(BaselineAudit.id)).limit(10).all()
 
-        rows = [
-            {
-                "item": item,
-                "baseline_hash": baseline_map.get(item.path),
-            }
-            for item in items
-        ]
-
+        rows = [{"item": item, "baseline_hash": baseline_map.get(item.path)} for item in items]
         return render_template(
             "inventory.html",
             active_nav="inventory",
@@ -262,11 +236,7 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
             page=page,
             total_pages=total_pages,
             recent_audit=recent_audit,
-            filters={
-                "search": search,
-                "status": status_filter,
-                "sort": f"{sort_by}:{sort_dir}",
-            },
+            filters={"search": search, "status": status_filter, "sort": f"{sort_by}:{sort_dir}"},
         )
 
     @bp.post("/inventory/authorize")
@@ -293,7 +263,7 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
         except Exception as exc:
             return _safe_redirect_back("web.inventory", f"Failed to authorize baseline: {exc}", is_error=True)
 
-    # 3. Events — Persisted FIM events
+    # 4. File Events — Persisted FIM events (with link to core FIM alerts)
     @bp.get("/events")
     def events() -> str:
         search = (request.args.get("search") or "").strip()
@@ -337,14 +307,10 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
             page=page,
             total_pages=total_pages,
             open_alerts_count=open_alerts_count,
-            filters={
-                "search": search,
-                "event_type": event_type,
-                "source": source,
-            },
+            filters={"search": search, "event_type": event_type, "source": source},
         )
 
-    # 4. Alerts — Integrity alerts & history
+    # Core FIM Alerts (kept working and linked from File Integrity Monitoring / File Events)
     @bp.get("/alerts")
     def alerts() -> str:
         search = (request.args.get("search") or "").strip()
@@ -391,16 +357,12 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
 
         return render_template(
             "alerts.html",
-            active_nav="alerts",
+            active_nav="events",
             alert_entries=alert_entries,
             total=total,
             page=page,
             total_pages=total_pages,
-            filters={
-                "search": search,
-                "severity": severity,
-                "status": status_filter,
-            },
+            filters={"search": search, "severity": severity, "status": status_filter},
         )
 
     @bp.post("/alerts/<alert_id>/acknowledge")
@@ -419,7 +381,107 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
             return _safe_redirect_back("web.alerts", f"Alert {alert_id} not found.", is_error=True)
         return _safe_redirect_back("web.alerts", f"Alert {alert_id} resolved.")
 
-    # 5. Settings — Monitored paths, scan configuration & backups
+    # 5. Authentication Monitoring — Real OS successful & failed login attempts
+    @bp.get("/auth")
+    def auth_monitoring() -> str:
+        status_filter = (request.args.get("status") or "ALL").strip().upper()
+        search = (request.args.get("search") or "").strip()
+        page = _parse_page(request.args.get("page"), 1)
+        page_size = 30
+
+        summary = auth.get_summary()
+        with db.session_scope() as session:
+            query = session.query(AuthEvent)
+            if status_filter in ("SUCCESS", "FAILED"):
+                query = query.filter(AuthEvent.status == status_filter)
+            if search:
+                pattern = f"%{search}%"
+                query = query.filter(
+                    or_(
+                        AuthEvent.username.ilike(pattern),
+                        AuthEvent.source_ip.ilike(pattern),
+                        AuthEvent.event_type.ilike(pattern),
+                    )
+                )
+            total = query.count()
+            total_pages = max(1, (total + page_size - 1) // page_size)
+            page = min(page, total_pages)
+            items = query.order_by(desc(AuthEvent.timestamp)).offset((page - 1) * page_size).limit(page_size).all()
+
+        return render_template(
+            "auth.html",
+            active_nav="auth",
+            summary=summary,
+            collector=summary["collector"],
+            items=items,
+            total=total,
+            page=page,
+            total_pages=total_pages,
+            filters={"status": status_filter, "search": search},
+        )
+
+    @bp.post("/auth/collect")
+    def collect_auth_events():
+        res = auth.collect_once()
+        if res["available"]:
+            msg = (
+                f"Collected from {res['source']}: "
+                f"{res['events_inserted']} new event(s), {res['alerts_created']} alert(s) created."
+            )
+            return _safe_redirect_back("web.auth_monitoring", msg)
+        return _safe_redirect_back("web.auth_monitoring", str(res["status_message"]), is_error=True)
+
+    # 6. Authentication Alerts — 1-to-1 alerts generated ONLY from actual failed login events
+    @bp.get("/auth-alerts")
+    def auth_alerts() -> str:
+        status_filter = (request.args.get("status") or "ALL").strip().upper()
+        search = (request.args.get("search") or "").strip()
+        page = _parse_page(request.args.get("page"), 1)
+        page_size = 30
+
+        collector = auth.get_collector_status()
+        with db.session_scope() as session:
+            query = session.query(AuthAlert)
+            if status_filter in ("OPEN", "ACKNOWLEDGED", "RESOLVED"):
+                query = query.filter(AuthAlert.status == status_filter)
+            if search:
+                pattern = f"%{search}%"
+                query = query.filter(
+                    or_(
+                        AuthAlert.username.ilike(pattern),
+                        AuthAlert.source_ip.ilike(pattern),
+                        AuthAlert.details.ilike(pattern),
+                    )
+                )
+            total = query.count()
+            total_pages = max(1, (total + page_size - 1) // page_size)
+            page = min(page, total_pages)
+            items = query.order_by(desc(AuthAlert.timestamp)).offset((page - 1) * page_size).limit(page_size).all()
+
+        return render_template(
+            "auth_alerts.html",
+            active_nav="auth_alerts",
+            collector=collector,
+            items=items,
+            total=total,
+            page=page,
+            total_pages=total_pages,
+            filters={"status": status_filter, "search": search},
+        )
+
+    @bp.post("/auth-alerts/<alert_id>/acknowledge")
+    def acknowledge_auth_alert(alert_id: str):
+        if not auth.update_alert_status(alert_id, "ACKNOWLEDGED"):
+            return _safe_redirect_back("web.auth_alerts", "Authentication alert not found.", is_error=True)
+        return _safe_redirect_back("web.auth_alerts", f"Authentication alert {alert_id} acknowledged.")
+
+    @bp.post("/auth-alerts/<alert_id>/resolve")
+    def resolve_auth_alert(alert_id: str):
+        if not auth.update_alert_status(alert_id, "RESOLVED"):
+            return _safe_redirect_back("web.auth_alerts", "Authentication alert not found.", is_error=True)
+        return _safe_redirect_back("web.auth_alerts", f"Authentication alert {alert_id} resolved.")
+
+    # 7. Settings — Monitored paths, FIM + auth polling settings & SQLite backup
     @bp.get("/settings")
     def settings() -> str:
         with db.session_scope() as session:
@@ -429,6 +491,7 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
             active_nav="settings",
             paths=paths,
             cfg=service.config,
+            collector=auth.get_collector_status(),
         )
 
     @bp.post("/settings/paths")
@@ -490,6 +553,7 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
         notif_out = dict(updated.get("notifications") or {}) if isinstance(updated.get("notifications"), dict) else {}
         app_out = dict(updated.get("app") or {}) if isinstance(updated.get("app"), dict) else {}
         alert_out = dict(updated.get("alerts") or {}) if isinstance(updated.get("alerts"), dict) else {}
+        auth_out = dict(updated.get("auth_monitoring") or {}) if isinstance(updated.get("auth_monitoring"), dict) else {}
 
         ok_i, interval = validate_interval(request.form.get("reconciliation_interval_seconds"), 10, 86400)
         if not ok_i:
@@ -512,6 +576,13 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
                 "Deduplication window must be an integer between 0 and 3600.",
                 is_error=True,
             )
+        ok_ai, auth_interval = validate_interval(request.form.get("auth_collection_interval_seconds", 60), 15, 3600)
+        if not ok_ai:
+            return _safe_redirect_back(
+                "web.settings",
+                "Authentication collection interval must be between 15 and 3600 seconds.",
+                is_error=True,
+            )
 
         min_sev = (request.form.get("min_severity") or "MEDIUM").strip().upper()
         if not validate_severity(min_sev):
@@ -529,14 +600,18 @@ def create_web_blueprint(context: AppContext) -> Blueprint:
         notif_out["min_severity"] = min_sev
         notif_out["desktop_enabled"] = request.form.get("desktop_enabled") == "on"
         notif_out["sound_enabled"] = request.form.get("sound_enabled") == "on"
+        auth_out["enabled"] = request.form.get("auth_enabled") == "on"
+        auth_out["collection_interval_seconds"] = auth_interval
 
         updated["monitoring"] = mon_out
         updated["app"] = app_out
         updated["alerts"] = alert_out
         updated["notifications"] = notif_out
+        updated["auth_monitoring"] = auth_out
 
         service.save_config(updated)
         context.config = updated
+        auth.config = updated
         service.restart_watchers()
         return _safe_redirect_back("web.settings", "Configuration saved successfully.")
 

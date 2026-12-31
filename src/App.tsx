@@ -10,11 +10,13 @@ interface PortalHealth {
 }
 
 const FLASK_NAV_AREAS = [
-  { name: 'Dashboard', route: '/', detail: '8 real SQLite KPI cards, Alert Severity progress bars, Recent Scan Health, and Recent File Activity.' },
-  { name: 'Inventory', route: '/inventory', detail: 'Tracked files, current vs. baseline SHA-256 hashes, verification status, and baseline authorization.' },
-  { name: 'Events', route: '/events', detail: 'Filterable filesystem integrity events recorded by Watchdog and reconciliation scans.' },
-  { name: 'Alerts', route: '/alerts', detail: 'Integrity alerts with expandable details/history plus Acknowledge and Resolve actions.' },
-  { name: 'Settings', route: '/settings', detail: 'Monitored paths, scan interval, exclusions, retention, notifications, and SQLite backup.' },
+  { name: 'Dashboard', route: '/', detail: 'Two real-data sections: File Integrity Monitoring & Authentication Monitoring.' },
+  { name: 'File Integrity Monitoring', route: '/fim', detail: 'Monitored/created/modified/deleted counters, SHA-256 changes, and scan health.' },
+  { name: 'File Inventory', route: '/inventory', detail: 'Tracked files, current vs. baseline SHA-256 hashes, and baseline authorization.' },
+  { name: 'File Events', route: '/events', detail: 'Filterable filesystem integrity events plus link to core FIM Alerts (/alerts).' },
+  { name: 'Authentication Monitoring', route: '/auth', detail: 'Real Windows (4624/4625) & Linux/Kali auth log login counts and SUCCESS/FAILED table.' },
+  { name: 'Authentication Alerts', route: '/auth-alerts', detail: 'Dedicated 1-to-1 alerts generated strictly from real failed authentication events.' },
+  { name: 'Settings', route: '/settings', detail: 'Monitored paths, FIM/auth polling intervals, exclusions, notifications, and SQLite backup.' },
 ];
 
 export default function App() {
@@ -37,7 +39,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-[#172033]">FileGuard FIM</h1>
-              <p className="text-xs text-[#64748B]">Standalone Python Flask Application Package</p>
+              <p className="text-xs text-[#64748B]">Standalone Python Flask Application Package (FIM + Auth Monitoring)</p>
             </div>
           </div>
 
@@ -53,19 +55,18 @@ export default function App() {
         </header>
 
         <section className="mt-6 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] p-4 text-sm">
-          <p className="font-semibold text-[#172033]">Python Flask is the single authoritative application.</p>
+          <p className="font-semibold text-[#172033]">Two focused modules: File Integrity Monitoring &amp; Authentication Monitoring.</p>
           <p className="mt-1 text-[#475569]">
-            The Threat Detection, Auth Monitoring, MITRE ATT&amp;CK, and GRC sections have been removed from the UI,
-            and the dashboard now uses a bright, minimal HTML5 + CSS3 theme with zero JavaScript. This preview hosts
-            the standalone package download because Flask, SQLAlchemy, Watchdog, and pytest are not installed in this
-            browser-preview container.
+            Threat Detection, Threat Hunting, MITRE ATT&amp;CK, and GRC have been removed. This preview hosts the
+            standalone package download because Flask, SQLAlchemy, Watchdog, pywin32, and pytest are not installed in
+            this browser-preview container.
           </p>
         </section>
 
         <section className="mt-6 rounded-lg border border-[#E2E8F0] bg-white p-6">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#172033]">
             <FolderCheck className="h-4 w-4 text-[#16A34A]" />
-            <span>Flask Navigation (5 Pages, Zero JavaScript UI)</span>
+            <span>Flask Sidebar Navigation (7 Items, Zero JavaScript UI)</span>
           </div>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
@@ -116,7 +117,7 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 pytest -q
-python app.py`}
+python3 app.py`}
             </pre>
           </div>
         </section>

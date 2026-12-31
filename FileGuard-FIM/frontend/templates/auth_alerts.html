@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Authentication Alerts — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>Authentication Alerts</strong>{% endblock %}
+{% block content %}
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">Authentication Alerts</h1>
+    <p class="fg-page-sub">Alerts generated strictly from actual failed OS authentication events.</p>
+  </div>
+  <a href="{{ url_for('web.auth_monitoring') }}" class="fg-btn">&larr; Authentication Monitoring</a>
+</div>
+
+{% if not collector.available %}
+<div class="fg-notice fg-notice-warn" role="status">
+  <span><strong>{{ collector.status_message }}</strong></span>
+</div>
+{% endif %}
+
+<section class="fg-card">
+  <form method="get" action="{{ url_for('web.auth_alerts') }}" class="fg-toolbar">
+    <input name="search" type="search" class="fg-input" value="{{ filters.search }}" placeholder="Search username, source IP, or details…" />
+    <select name="status" class="fg-select">
+      <option value="ALL" {% if filters.status == 'ALL' %}selected{% endif %}>All Statuses</option>
+      <option value="OPEN" {% if filters.status == 'OPEN' %}selected{% endif %}>Open</option>
+      <option value="ACKNOWLEDGED" {% if filters.status == 'ACKNOWLEDGED' %}selected{% endif %}>Acknowledged</option>
+      <option value="RESOLVED" {% if filters.status == 'RESOLVED' %}selected{% endif %}>Resolved</option>
+    </select>
+    <button type="submit" class="fg-btn fg-btn-primary">Filter</button>
+    <a href="{{ url_for('web.auth_alerts') }}" class="fg-btn">Reset</a>
+  </form>
+
+  <div class="fg-muted fg-count-note">Showing {{ items | length }} of {{ total }} alert(s)</div>
+
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Username</th>
+          <th>Source IP</th>
+          <th>Event Details</th>
+          <th>Alert Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in items %}
+        <tr>
+          <td class="mono fg-muted">{{ a.timestamp | fmt_ts }}</td>
+          <td>{{ a.username or '—' }}</td>
+          <td class="mono">{{ a.source_ip or '—' }}</td>
+          <td class="fg-path-cell">{{ a.details }}</td>
+          <td>
+            {% if a.status == 'RESOLVED' %}
+              <span class="fg-pill fg-pill-ok">RESOLVED</span>
+            {% elif a.status == 'ACKNOWLEDGED' %}
+              <span class="fg-pill fg-pill-warn">ACKNOWLEDGED</span>
+            {% else %}
+              <span class="fg-pill fg-pill-danger">OPEN</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="fg-inline-form">
+              {% if a.status == 'OPEN' %}
+              <form method="post" action="{{ url_for('web.acknowledge_auth_alert', alert_id=a.alert_id) }}">
+                <button type="submit" class="fg-btn fg-btn-sm">Acknowledge</button>
+              </form>
+              {% endif %}
+              {% if a.status != 'RESOLVED' %}
+              <form method="post" action="{{ url_for('web.resolve_auth_alert', alert_id=a.alert_id) }}">
+                <button type="submit" class="fg-btn fg-btn-sm fg-btn-ok">Resolve</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="fg-empty">No authentication alerts recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="fg-pagination">
+    <span>Page {{ page }} of {{ total_pages }}</span>
+    {% if page > 1 %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.auth_alerts', search=filters.search, status=filters.status, page=page - 1) }}">Previous</a>
+    {% endif %}
+    {% if page < total_pages %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.auth_alerts', search=filters.search, status=filters.status, page=page + 1) }}">Next</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

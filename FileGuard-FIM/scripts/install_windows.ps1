@@ -48,4 +48,5 @@ Write-Host "Initializing SQLite schema..."
 & $venvPython -c "from pathlib import Path; from services.startup import bootstrap_application; ctx = bootstrap_application(Path('.'), Path('config.json'), auto_start_monitor=False); ctx.shutdown(); print('Database initialized successfully.')"
 
 Write-Host "=== Installation Complete ===" -ForegroundColor Green
+Write-Host "Note: For read-only Windows Security Event Log collection (4624/4625), add your user to 'Event Log Readers' and sign out/in."
 Write-Host "Start FileGuard FIM with: .\scripts\start_windows.ps1"

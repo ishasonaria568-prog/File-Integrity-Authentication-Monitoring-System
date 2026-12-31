@@ -116,10 +116,18 @@
   background-color: var(--warning);
 }
 
-/* Dashboard Two-Column Middle Row */
+.fg-section-block {
+  margin-bottom: 4px;
+}
+
+.fg-section-block .fg-kpi-grid {
+  margin-bottom: 0;
+}
+
+/* Dashboard Two-Column Bottom Row */
 .fg-dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   margin-bottom: 20px;
 }

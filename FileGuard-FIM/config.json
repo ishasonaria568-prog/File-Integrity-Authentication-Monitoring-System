@@ -130,5 +130,9 @@
     "path": "data/fileguard.db",
     "wal_mode": true,
     "backup_dir": "data/backups"
+  },
+  "auth_monitoring": {
+    "enabled": true,
+    "collection_interval_seconds": 60
   }
 }

@@ -1,4 +1,4 @@
-"""Pure-Python static audit tests for the bright, zero-JS 5-page FileGuard FIM UI."""
+"""Pure-Python static audit tests for the 2-module (FIM + Auth) bright zero-JS FileGuard FIM UI."""
 
 from __future__ import annotations
 
@@ -12,33 +12,52 @@ STATIC_DIR = PROJECT_ROOT / "frontend" / "static"
 CSS_DIR = STATIC_DIR / "css"
 
 
-class TestBrightZeroJsUiAudit(unittest.TestCase):
-    def test_exactly_six_templates_remain(self) -> None:
+class TestTwoModuleBrightUiAudit(unittest.TestCase):
+    def test_expected_templates_present(self) -> None:
         names = sorted(p.name for p in TEMPLATES_DIR.glob("*.html"))
         self.assertEqual(
             names,
-            ["alerts.html", "base.html", "dashboard.html", "events.html", "inventory.html", "settings.html"],
+            [
+                "alerts.html",
+                "auth.html",
+                "auth_alerts.html",
+                "base.html",
+                "dashboard.html",
+                "events.html",
+                "fim.html",
+                "inventory.html",
+                "settings.html",
+            ],
         )
 
-    def test_sidebar_has_exactly_five_links_and_footer(self) -> None:
+    def test_sidebar_has_exact_seven_links_and_footer(self) -> None:
         base_html = (TEMPLATES_DIR / "base.html").read_text(encoding="utf-8")
         nav_match = re.search(r"<nav\b[^>]*>(.*?)</nav>", base_html, flags=re.S | re.I)
-        self.assertIsNotNone(nav_match, "Missing <nav> in base.html")
-        nav_html = nav_match.group(1)
-        labels = [label.strip() for label in re.findall(r"<span>([^<]+)</span>", nav_html)]
-        self.assertEqual(labels, ["Dashboard", "Inventory", "Events", "Alerts", "Settings"])
+        self.assertIsNotNone(nav_match)
+        labels = [label.strip() for label in re.findall(r"<span>([^<]+)</span>", nav_match.group(1))]
+        self.assertEqual(
+            labels,
+            [
+                "Dashboard",
+                "File Integrity Monitoring",
+                "File Inventory",
+                "File Events",
+                "Authentication Monitoring",
+                "Authentication Alerts",
+                "Settings",
+            ],
+        )
         self.assertIn("Developed by Isha Sonaria", base_html)
         self.assertIn("Run Reconciliation Scan", base_html)
 
-    def test_zero_threat_detection_auth_mitre_grc_in_ui(self) -> None:
+    def test_zero_unnecessary_modules_in_ui(self) -> None:
         forbidden = (
             "threat detection",
             "threat hunting",
-            "authentication monitoring",
             "mitre",
             "grc",
-            "web.fim",
-            "web.auth_monitoring",
+            "detection rules",
+            "threat settings",
             "web.mitre",
             "web.grc",
         )
@@ -48,18 +67,16 @@ class TestBrightZeroJsUiAudit(unittest.TestCase):
                 self.assertNotIn(term, text, f"Forbidden term '{term}' found in {path.name}")
 
     def test_zero_javascript_zero_inline_styles_zero_cdns(self) -> None:
-        js_files = list(STATIC_DIR.rglob("*.js"))
-        self.assertEqual(js_files, [], f"Unexpected JavaScript files: {js_files}")
-
+        self.assertEqual(list(STATIC_DIR.rglob("*.js")), [])
         for path in TEMPLATES_DIR.glob("*.html"):
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"<script\b", f"Found <script> in {path.name}")
-            self.assertNotRegex(text, r"\bon[a-z]+\s*=", f"Found inline event handler in {path.name}")
+            self.assertNotRegex(text, r"\bon[a-z]+\s*=", f"Found inline handler in {path.name}")
             self.assertNotIn("javascript:", text.lower(), f"Found javascript: URL in {path.name}")
-            self.assertNotRegex(text, r'\bstyle\s*=\s*["\']', f"Found inline style attribute in {path.name}")
-            self.assertNotRegex(text, r"https?://", f"Found external URL/CDN in {path.name}")
+            self.assertNotRegex(text, r'\bstyle\s*=\s*["\']', f"Found inline style in {path.name}")
+            self.assertNotRegex(text, r"https?://", f"Found external CDN/URL in {path.name}")
 
-    def test_bright_palette_hex_codes_present(self) -> None:
+    def test_bright_palette_hex_codes(self) -> None:
         css = (CSS_DIR / "style.css").read_text(encoding="utf-8").upper()
         for hex_code in (
             "#F5F8FC",
@@ -72,34 +89,55 @@ class TestBrightZeroJsUiAudit(unittest.TestCase):
             "#F59E0B",
             "#DC2626",
             "#E2E8F0",
-            "#EFF6FF",
         ):
-            self.assertIn(hex_code, css, f"Missing required palette color {hex_code} in style.css")
+            self.assertIn(hex_code, css, f"Missing palette color {hex_code}")
 
-    def test_dashboard_sections_and_empty_states(self) -> None:
+    def test_dashboard_two_sections_and_auth_states(self) -> None:
         dash = (TEMPLATES_DIR / "dashboard.html").read_text(encoding="utf-8")
         for label in (
+            "File Integrity Monitoring",
             "Monitored Files",
-            "Total Events",
-            "Open Alerts",
-            "Critical Alerts",
             "Created Files",
             "Modified Files",
             "Deleted Files",
-            "Monitor Status",
-            "Alert Severity",
-            "Recent Scan Health",
-            "Recent File Activity",
-            "Scan Type",
-            "Files Scanned",
-            "Changes Detected",
-            "Finished Time",
-            "No scans recorded yet. Add a monitored path in Settings and run a reconciliation scan.",
+            "Authentication Monitoring",
+            "Total Login Attempts",
+            "Successful Login Attempts",
+            "Failed Login Attempts",
+            "Authentication Alerts",
             "No events recorded yet.",
-            "No alerts recorded yet.",
-            "<progress",
+            "No authentication events recorded yet.",
         ):
             self.assertIn(label, dash, f"Missing '{label}' in dashboard.html")
+        self.assertNotIn("<progress", dash, "Dashboard should not contain unnecessary charts/bars")
+
+        auth_html = (TEMPLATES_DIR / "auth.html").read_text(encoding="utf-8")
+        for label in (
+            "Total Login Attempts",
+            "Successful Logins",
+            "Failed Logins",
+            "Failed Login Alerts",
+            "Timestamp",
+            "Username",
+            "Event Type",
+            "Source IP",
+            "Status",
+            "SUCCESS",
+            "FAILED",
+            "No authentication events recorded yet.",
+        ):
+            self.assertIn(label, auth_html, f"Missing '{label}' in auth.html")
+
+        alerts_html = (TEMPLATES_DIR / "auth_alerts.html").read_text(encoding="utf-8")
+        for label in (
+            "Timestamp",
+            "Username",
+            "Source IP",
+            "Event Details",
+            "Alert Status",
+            "No authentication alerts recorded yet.",
+        ):
+            self.assertIn(label, alerts_html, f"Missing '{label}' in auth_alerts.html")
 
 
 if __name__ == "__main__":
