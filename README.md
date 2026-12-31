@@ -18,8 +18,6 @@
 | Version | 1.1.0 |
 | Developed By | Isha Sonaria |
 | GitHub | [ishasonaria568-prog](https://github.com/ishasonaria568-prog) |
-| Organization | VRSecurity Organisation |
-| Project Guide | Mr. Akshar Sudra |
 
 ---
 
