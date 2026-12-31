@@ -1,0 +1,46 @@
+# Dependencies & build outputs
+node_modules/
+build/
+dist/
+dist-archive/
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.pytest_cache/
+
+# Environment & secrets (never commit real credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime databases, backups, logs & sandbox artifacts
+data/
+logs/
+monitored_sandbox/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+*.log.*
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

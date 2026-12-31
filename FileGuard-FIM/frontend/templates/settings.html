@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Settings — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>Settings</strong>{% endblock %}
+{% block content %}
+{% set mon = cfg.get('monitoring', {}) %}
+{% set app_cfg = cfg.get('app', {}) %}
+{% set alert_cfg = cfg.get('alerts', {}) %}
+{% set notif = cfg.get('notifications', {}) %}
+
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">Settings</h1>
+    <p class="fg-page-sub">Configure monitored paths, scan intervals, exclusions, notifications, retention, and database backups.</p>
+  </div>
+</div>
+
+<section class="fg-card">
+  <div class="fg-section-head">
+    <h2 class="fg-section-title">Monitored Paths</h2>
+  </div>
+  <form method="post" action="{{ url_for('web.add_monitored_path') }}" class="fg-toolbar">
+    <input name="path" class="fg-input" type="text" placeholder="Enter absolute directory or file path…" required />
+    <input name="label" class="fg-input" type="text" placeholder="Optional label" />
+    <label class="fg-checkbox"><input name="is_critical" type="checkbox" /> Critical</label>
+    <button class="fg-btn fg-btn-primary" type="submit">Add Path</button>
+  </form>
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Label</th>
+          <th>Path</th>
+          <th>Critical</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in paths %}
+        <tr>
+          <td><strong>{{ p.label }}</strong></td>
+          <td class="mono fg-path-cell" title="{{ p.path }}">{{ p.path }}</td>
+          <td>{{ 'Yes' if p.is_critical else 'No' }}</td>
+          <td>
+            {% if p.enabled %}
+              <span class="fg-pill fg-pill-ok">Active</span>
+            {% else %}
+              <span class="fg-pill fg-pill-warn">Paused</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="fg-inline-form">
+              <form method="post" action="{{ url_for('web.toggle_monitored_path', path_id=p.id) }}">
+                <button type="submit" class="fg-btn fg-btn-sm">{{ 'Pause' if p.enabled else 'Resume' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('web.delete_monitored_path', path_id=p.id) }}">
+                <button type="submit" class="fg-btn fg-btn-sm fg-btn-danger">Remove</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="fg-empty">No monitored paths configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="fg-card fg-mt">
+  <div class="fg-section-head">
+    <h2 class="fg-section-title">Scanning, Exclusions, Notifications &amp; Retention</h2>
+  </div>
+  <form method="post" action="{{ url_for('web.save_settings') }}" class="fg-form-grid">
+    <label class="fg-field">
+      <span>Reconciliation Interval (seconds)</span>
+      <input name="reconciliation_interval_seconds" class="fg-input" type="number" min="10" max="86400" value="{{ mon.get('reconciliation_interval_seconds', 60) }}" required />
+    </label>
+    <label class="fg-field">
+      <span>Database Retention (days)</span>
+      <input name="retention_days" class="fg-input" type="number" min="1" max="3650" value="{{ app_cfg.get('retention_days', 90) }}" required />
+    </label>
+    <label class="fg-field">
+      <span>Alert Deduplication Window (seconds)</span>
+      <input name="dedup_window_seconds" class="fg-input" type="number" min="0" max="3600" value="{{ alert_cfg.get('dedup_window_seconds', 30) }}" required />
+    </label>
+    <label class="fg-field">
+      <span>Minimum Desktop Notification Severity</span>
+      {% set cur_sev = notif.get('min_severity', 'MEDIUM') %}
+      <select name="min_severity" class="fg-select">
+        <option value="LOW" {% if cur_sev == 'LOW' %}selected{% endif %}>Low</option>
+        <option value="MEDIUM" {% if cur_sev == 'MEDIUM' %}selected{% endif %}>Medium</option>
+        <option value="HIGH" {% if cur_sev == 'HIGH' %}selected{% endif %}>High</option>
+        <option value="CRITICAL" {% if cur_sev == 'CRITICAL' %}selected{% endif %}>Critical</option>
+      </select>
+    </label>
+    <label class="fg-field fg-col-span-2">
+      <span>Excluded File Patterns (comma-separated)</span>
+      <input name="excluded_patterns" class="fg-input mono" type="text" value="{{ mon.get('excluded_patterns', []) | join(', ') }}" />
+    </label>
+    <label class="fg-field fg-col-span-2">
+      <span>Excluded Directories (comma-separated)</span>
+      <input name="excluded_directories" class="fg-input mono" type="text" value="{{ mon.get('excluded_directories', []) | join(', ') }}" />
+    </label>
+    <label class="fg-checkbox"><input name="desktop_enabled" type="checkbox" {% if notif.get('desktop_enabled') %}checked{% endif %} /> Enable OS Desktop Notifications</label>
+    <label class="fg-checkbox"><input name="sound_enabled" type="checkbox" {% if notif.get('sound_enabled') %}checked{% endif %} /> Enable Sound Notification</label>
+    <div class="fg-col-span-2 fg-actions-row">
+      <button class="fg-btn fg-btn-primary" type="submit">Save Configuration</button>
+    </div>
+  </form>
+
+  <div class="fg-actions-row fg-mt">
+    <form method="post" action="{{ url_for('web.backup_database') }}">
+      <button class="fg-btn" type="submit">Backup SQLite Database</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

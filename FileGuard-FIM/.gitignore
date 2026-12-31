@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.pytest_cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime data, backups & logs
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/backups/*
+*.sqlite
+*.sqlite3
+logs/*.log
+logs/*.log.*
+
+# Temporary & build artifacts
+*.tmp
+*.bak
+*.swp
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/

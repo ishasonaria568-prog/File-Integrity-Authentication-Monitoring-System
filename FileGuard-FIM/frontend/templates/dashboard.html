@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>Dashboard</strong>{% endblock %}
+{% block content %}
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">Security Dashboard</h1>
+    <p class="fg-page-sub">Live file integrity status derived strictly from the local SQLite database and active watchers.</p>
+  </div>
+</div>
+
+{% if not monitor_status.monitoring_active %}
+<div class="fg-notice fg-notice-warn">
+  <span class="fg-status-dot fg-dot-inactive" aria-hidden="true"></span>
+  <span><strong>Monitoring inactive.</strong> Add a monitored path in <a href="{{ url_for('web.settings') }}" class="fg-link-inline">Settings</a> or run a reconciliation scan.</span>
+</div>
+{% endif %}
+
+<section aria-label="Key integrity metrics" class="fg-kpi-grid">
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Monitored Files</span>
+      <span class="fg-kpi-icon fg-icon-blue" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular">{{ summary.total_files }}</div>
+    <div class="fg-kpi-meta">{{ summary.monitored_paths_count }} active path(s)</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Total Events</span>
+      <span class="fg-kpi-icon fg-icon-blue" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular">{{ summary.total_events }}</div>
+    <div class="fg-kpi-meta">Recorded in SQLite</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Open Alerts</span>
+      <span class="fg-kpi-icon {% if summary.open_alerts > 0 %}fg-icon-amber{% else %}fg-icon-blue{% endif %}" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular {% if summary.open_alerts > 0 %}fg-warning{% endif %}">{{ summary.open_alerts }}</div>
+    <div class="fg-kpi-meta">Unresolved non-info alerts</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Critical Alerts</span>
+      <span class="fg-kpi-icon {% if summary.critical_alerts > 0 %}fg-icon-red{% else %}fg-icon-green{% endif %}" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular {% if summary.critical_alerts > 0 %}fg-critical{% else %}fg-ok{% endif %}">{{ summary.critical_alerts }}</div>
+    <div class="fg-kpi-meta">Open critical severity</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Created Files</span>
+      <span class="fg-kpi-icon fg-icon-green" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="16"></line>
+          <line x1="8" y1="12" x2="16" y2="12"></line>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular {% if summary.created_files > 0 %}fg-ok{% endif %}">{{ summary.created_files }}</div>
+    <div class="fg-kpi-meta">CREATED events</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Modified Files</span>
+      <span class="fg-kpi-icon fg-icon-amber" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular {% if summary.modified_files > 0 %}fg-warning{% endif %}">{{ summary.modified_files }}</div>
+    <div class="fg-kpi-meta">MODIFIED events</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Deleted Files</span>
+      <span class="fg-kpi-icon fg-icon-red" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6"></path>
+          <path d="M14 11v6"></path>
+        </svg>
+      </span>
+    </div>
+    <div class="fg-kpi-value tabular {% if summary.deleted_files > 0 %}fg-critical{% endif %}">{{ summary.deleted_files }}</div>
+    <div class="fg-kpi-meta">DELETED events</div>
+  </div>
+
+  <div class="fg-kpi-card">
+    <div class="fg-kpi-top">
+      <span class="fg-kpi-label">Monitor Status</span>
+      <span class="fg-kpi-icon {% if monitor_status.monitoring_active %}fg-icon-green{% else %}fg-icon-amber{% endif %}" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          <path d="m9 12 2 2 4-4"></path>
+        </svg>
+      </span>
+    </div>
+    {% if monitor_status.monitoring_active %}
+      <div class="fg-kpi-status fg-ok">
+        <span class="fg-status-dot fg-dot-ok" aria-hidden="true"></span>
+        <span>Active</span>
+      </div>
+    {% else %}
+      <div class="fg-kpi-status fg-warning">
+        <span class="fg-status-dot fg-dot-inactive" aria-hidden="true"></span>
+        <span>Inactive</span>
+      </div>
+    {% endif %}
+    <div class="fg-kpi-meta">Last scan: {{ monitor_status.last_successful_scan_at | fmt_ts }}</div>
+  </div>
+</section>
+
+<div class="fg-dashboard-grid">
+  <section class="fg-card">
+    <div class="fg-section-head">
+      <div>
+        <h2 class="fg-section-title">Alert Severity</h2>
+        <p class="fg-section-sub">Real alert distribution across all recorded alerts ({{ total_alerts }} total)</p>
+      </div>
+      <a href="{{ url_for('web.alerts') }}" class="fg-link-inline">View Alerts &rarr;</a>
+    </div>
+
+    <div class="fg-severity-list">
+      {% for item in severity_items %}
+      <div class="fg-severity-row">
+        <div class="fg-severity-head">
+          <span class="fg-severity-label">
+            <span class="fg-severity-dot fg-sdot-{{ item.slug }}" aria-hidden="true"></span>
+            <span>{{ item.label }}</span>
+          </span>
+          <span class="fg-severity-count tabular">{{ item.count }}</span>
+        </div>
+        <progress class="fg-bar fg-bar-{{ item.slug }}" value="{{ item.count }}" max="{{ severity_max }}">{{ item.count }}</progress>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if total_alerts == 0 %}
+      <div class="fg-empty-box">No alerts recorded yet.</div>
+    {% endif %}
+  </section>
+
+  <section class="fg-card">
+    <div class="fg-section-head">
+      <div>
+        <h2 class="fg-section-title">Recent Scan Health</h2>
+        <p class="fg-section-sub">Latest baseline and reconciliation scans</p>
+      </div>
+      <a href="{{ url_for('web.settings') }}" class="fg-link-inline">Manage Paths &rarr;</a>
+    </div>
+    <div class="fg-table-scroll">
+      <table class="fg-table">
+        <thead>
+          <tr>
+            <th>Scan Type</th>
+            <th>Status</th>
+            <th>Files Scanned</th>
+            <th>Changes Detected</th>
+            <th>Finished Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sc in recent_scans %}
+          <tr>
+            <td class="mono">{{ sc.scan_type }}</td>
+            <td>
+              <span class="fg-pill {% if sc.status == 'COMPLETED' %}fg-pill-ok{% elif sc.status == 'FAILED' %}fg-pill-danger{% else %}fg-pill-info{% endif %}">
+                {{ sc.status }}
+              </span>
+            </td>
+            <td class="tabular">{{ sc.files_scanned }}</td>
+            <td class="tabular">{{ sc.events_detected }}</td>
+            <td class="mono fg-muted">{{ sc.finished_at | fmt_ts }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="5" class="fg-empty">No scans recorded yet. Add a monitored path in Settings and run a reconciliation scan.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="fg-card">
+  <div class="fg-section-head">
+    <div>
+      <h2 class="fg-section-title">Recent File Activity</h2>
+      <p class="fg-section-sub">Latest filesystem events stored in SQLite</p>
+    </div>
+    <a href="{{ url_for('web.events') }}" class="fg-link-inline">All Events &rarr;</a>
+  </div>
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Event Type</th>
+          <th>File Name</th>
+          <th>Source</th>
+          <th>SHA-256</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in recent_events %}
+        <tr>
+          <td class="mono fg-muted">{{ ev.timestamp | fmt_ts }}</td>
+          <td>
+            {% if ev.event_type == 'CREATED' %}
+              <span class="fg-pill fg-pill-ok">Created</span>
+            {% elif ev.event_type == 'MODIFIED' %}
+              <span class="fg-pill fg-pill-warn">Modified</span>
+            {% elif ev.event_type == 'DELETED' %}
+              <span class="fg-pill fg-pill-danger">Deleted</span>
+            {% elif ev.event_type == 'RENAMED' %}
+              <span class="fg-pill fg-pill-info">Renamed</span>
+            {% elif ev.event_type == 'PERMISSION_CHANGED' %}
+              <span class="fg-pill fg-pill-warn">Permission Changed</span>
+            {% else %}
+              <span class="fg-pill">{{ ev.event_type }}</span>
+            {% endif %}
+          </td>
+          <td class="fg-path-cell" title="{{ ev.file_path }}">
+            <strong>{{ ev.file_name }}</strong>
+          </td>
+          <td>{{ ev.source }}</td>
+          <td class="mono" title="{{ ev.current_hash or '' }}">{{ ev.current_hash | short_hash }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="fg-empty">No events recorded yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

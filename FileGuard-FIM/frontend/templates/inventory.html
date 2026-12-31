@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Inventory — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>Inventory</strong>{% endblock %}
+{% block content %}
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">File Inventory</h1>
+    <p class="fg-page-sub">Tracked files comparing current SHA-256 hashes against stored trusted baseline hashes.</p>
+  </div>
+</div>
+
+<section class="fg-card">
+  <form method="get" action="{{ url_for('web.inventory') }}" class="fg-toolbar">
+    <input name="search" type="search" class="fg-input" value="{{ filters.search }}" placeholder="Search filename, path, or SHA-256…" />
+    <select name="status" class="fg-select">
+      <option value="ALL" {% if filters.status == 'ALL' %}selected{% endif %}>All Statuses</option>
+      <option value="MATCH" {% if filters.status == 'MATCH' %}selected{% endif %}>Matches Baseline</option>
+      <option value="MODIFIED" {% if filters.status == 'MODIFIED' %}selected{% endif %}>Modified</option>
+      <option value="NEW" {% if filters.status == 'NEW' %}selected{% endif %}>New</option>
+      <option value="PERMISSION_CHANGED" {% if filters.status == 'PERMISSION_CHANGED' %}selected{% endif %}>Permission Changed</option>
+    </select>
+    <select name="sort" class="fg-select">
+      <option value="name:asc" {% if filters.sort == 'name:asc' %}selected{% endif %}>Name (A–Z)</option>
+      <option value="name:desc" {% if filters.sort == 'name:desc' %}selected{% endif %}>Name (Z–A)</option>
+      <option value="size:desc" {% if filters.sort == 'size:desc' %}selected{% endif %}>Size (Largest)</option>
+      <option value="modified_at:desc" {% if filters.sort == 'modified_at:desc' %}selected{% endif %}>Modified (Newest)</option>
+      <option value="last_scanned_at:desc" {% if filters.sort == 'last_scanned_at:desc' %}selected{% endif %}>Last Scanned</option>
+    </select>
+    <button type="submit" class="fg-btn fg-btn-primary">Apply</button>
+    <a href="{{ url_for('web.inventory') }}" class="fg-btn">Reset</a>
+  </form>
+
+  <div class="fg-muted fg-count-note">Showing {{ rows | length }} of {{ total }} monitored file(s)</div>
+
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>File &amp; Path</th>
+          <th>Current SHA-256</th>
+          <th>Baseline Hash</th>
+          <th>Status</th>
+          <th>Verification</th>
+          <th>Last Modified</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        {% set f = row.item %}
+        <tr>
+          <td class="fg-path-cell" title="{{ f.path }}">
+            <strong>{{ f.name }}</strong>
+            <div class="fg-muted mono">{{ f.path }}</div>
+          </td>
+          <td class="mono" title="{{ f.sha256 }}">{{ f.sha256 | short_hash }}</td>
+          <td class="mono" title="{{ row.baseline_hash or '' }}">{{ row.baseline_hash | short_hash }}</td>
+          <td>
+            <span class="fg-pill {% if f.baseline_status == 'MATCH' %}fg-pill-ok{% elif f.baseline_status == 'MODIFIED' %}fg-pill-danger{% elif f.baseline_status == 'PERMISSION_CHANGED' %}fg-pill-warn{% else %}fg-pill-info{% endif %}">
+              {{ f.baseline_status }}
+            </span>
+          </td>
+          <td>
+            {% if not row.baseline_hash %}
+              <span class="fg-muted">Pending Baseline</span>
+            {% elif f.sha256 == row.baseline_hash %}
+              <span class="fg-ok">Verified</span>
+            {% else %}
+              <span class="fg-critical">Hash Mismatch</span>
+            {% endif %}
+          </td>
+          <td class="mono fg-muted">{{ f.modified_at | fmt_ts }}</td>
+          <td>
+            <details class="fg-details">
+              <summary>Authorize</summary>
+              <div class="fg-details-body">
+                <form method="post" action="{{ url_for('web.authorize_baseline') }}" class="fg-details-form">
+                  <input type="hidden" name="path" value="{{ f.path }}" />
+                  <input type="text" name="authorized_by" class="fg-input" placeholder="Reviewer name" required />
+                  <input type="text" name="reason" class="fg-input" placeholder="Reason for baseline update" />
+                  <button type="submit" class="fg-btn fg-btn-sm fg-btn-ok">Trust Current Hash</button>
+                </form>
+              </div>
+            </details>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="fg-empty">No files recorded in inventory yet. Add a monitored path in Settings.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="fg-pagination">
+    <span>Page {{ page }} of {{ total_pages }}</span>
+    {% if page > 1 %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.inventory', search=filters.search, status=filters.status, sort=filters.sort, page=page - 1) }}">Previous</a>
+    {% endif %}
+    {% if page < total_pages %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.inventory', search=filters.search, status=filters.status, sort=filters.sort, page=page + 1) }}">Next</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="fg-card fg-mt">
+  <div class="fg-section-head">
+    <h2 class="fg-section-title">Baseline Authorization Audit Trail</h2>
+  </div>
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Action</th>
+          <th>Path</th>
+          <th>Previous Hash</th>
+          <th>New Hash</th>
+          <th>Authorized By</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in recent_audit %}
+        <tr>
+          <td class="mono fg-muted">{{ a.timestamp | fmt_ts }}</td>
+          <td class="mono">{{ a.action }}</td>
+          <td class="fg-path-cell mono" title="{{ a.path }}">{{ a.path }}</td>
+          <td class="mono">{{ a.previous_hash | short_hash }}</td>
+          <td class="mono">{{ a.new_hash | short_hash }}</td>
+          <td>{{ a.authorized_by }}</td>
+          <td>{{ a.reason }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="fg-empty">No baseline audit records yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

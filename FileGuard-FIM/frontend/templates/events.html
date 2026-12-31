@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Events — FileGuard FIM{% endblock %}
+{% block breadcrumb %}FileGuard FIM / <strong>Events</strong>{% endblock %}
+{% block content %}
+<div class="fg-page-head">
+  <div>
+    <h1 class="fg-page-title">File Integrity Events</h1>
+    <p class="fg-page-sub">All filesystem integrity events recorded in the local SQLite database.</p>
+  </div>
+  <a href="{{ url_for('web.alerts') }}" class="fg-btn">Open Alerts ({{ open_alerts_count }})</a>
+</div>
+
+<section class="fg-card">
+  <form method="get" action="{{ url_for('web.events') }}" class="fg-toolbar">
+    <input name="search" type="search" class="fg-input" value="{{ filters.search }}" placeholder="Search file, path, or event ID…" />
+    <select name="event_type" class="fg-select">
+      <option value="ALL" {% if filters.event_type == 'ALL' %}selected{% endif %}>All Event Types</option>
+      <option value="CREATED" {% if filters.event_type == 'CREATED' %}selected{% endif %}>Created</option>
+      <option value="MODIFIED" {% if filters.event_type == 'MODIFIED' %}selected{% endif %}>Modified</option>
+      <option value="DELETED" {% if filters.event_type == 'DELETED' %}selected{% endif %}>Deleted</option>
+      <option value="RENAMED" {% if filters.event_type == 'RENAMED' %}selected{% endif %}>Renamed</option>
+      <option value="PERMISSION_CHANGED" {% if filters.event_type == 'PERMISSION_CHANGED' %}selected{% endif %}>Permission Changed</option>
+      <option value="DIRECTORY_CREATED" {% if filters.event_type == 'DIRECTORY_CREATED' %}selected{% endif %}>Directory Created</option>
+      <option value="DIRECTORY_DELETED" {% if filters.event_type == 'DIRECTORY_DELETED' %}selected{% endif %}>Directory Deleted</option>
+      <option value="BASELINE_CREATED" {% if filters.event_type == 'BASELINE_CREATED' %}selected{% endif %}>Baseline Created</option>
+      <option value="SCAN_COMPLETED" {% if filters.event_type == 'SCAN_COMPLETED' %}selected{% endif %}>Scan Completed</option>
+      <option value="RECOVERY_SCAN_COMPLETED" {% if filters.event_type == 'RECOVERY_SCAN_COMPLETED' %}selected{% endif %}>Recovery Scan Completed</option>
+    </select>
+    <select name="source" class="fg-select">
+      <option value="ALL" {% if filters.source == 'ALL' %}selected{% endif %}>All Sources</option>
+      <option value="WATCHDOG" {% if filters.source == 'WATCHDOG' %}selected{% endif %}>Watchdog</option>
+      <option value="RECONCILIATION" {% if filters.source == 'RECONCILIATION' %}selected{% endif %}>Reconciliation</option>
+      <option value="RECOVERY_SCAN" {% if filters.source == 'RECOVERY_SCAN' %}selected{% endif %}>Recovery Scan</option>
+      <option value="MANUAL_SCAN" {% if filters.source == 'MANUAL_SCAN' %}selected{% endif %}>Manual Scan</option>
+      <option value="SYSTEM" {% if filters.source == 'SYSTEM' %}selected{% endif %}>System</option>
+    </select>
+    <button type="submit" class="fg-btn fg-btn-primary">Filter</button>
+    <a href="{{ url_for('web.events') }}" class="fg-btn">Reset</a>
+  </form>
+
+  <div class="fg-muted fg-count-note">Showing {{ items | length }} of {{ total }} event(s)</div>
+
+  <div class="fg-table-scroll">
+    <table class="fg-table">
+      <thead>
+        <tr>
+          <th>Event ID</th>
+          <th>Event Type</th>
+          <th>File &amp; Path</th>
+          <th>Previous Hash</th>
+          <th>Current Hash</th>
+          <th>Source</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in items %}
+        <tr>
+          <td class="mono">{{ ev.event_id }}</td>
+          <td>
+            <span class="fg-pill {% if ev.event_type == 'DELETED' %}fg-pill-danger{% elif ev.event_type in ('MODIFIED', 'PERMISSION_CHANGED', 'RENAMED') %}fg-pill-warn{% elif ev.event_type == 'CREATED' %}fg-pill-ok{% else %}fg-pill-info{% endif %}">
+              {{ ev.event_type }}
+            </span>
+          </td>
+          <td class="fg-path-cell" title="{{ ev.file_path }}">
+            <strong>{{ ev.file_name }}</strong>
+            {% if ev.previous_path %}<div class="fg-muted mono">from {{ ev.previous_path }}</div>{% endif %}
+          </td>
+          <td class="mono" title="{{ ev.previous_hash or '' }}">{{ ev.previous_hash | short_hash }}</td>
+          <td class="mono" title="{{ ev.current_hash or '' }}">{{ ev.current_hash | short_hash }}</td>
+          <td>{{ ev.source }}</td>
+          <td class="mono fg-muted">{{ ev.timestamp | fmt_ts }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="fg-empty">No events recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="fg-pagination">
+    <span>Page {{ page }} of {{ total_pages }}</span>
+    {% if page > 1 %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.events', search=filters.search, event_type=filters.event_type, source=filters.source, page=page - 1) }}">Previous</a>
+    {% endif %}
+    {% if page < total_pages %}
+      <a class="fg-btn fg-btn-sm" href="{{ url_for('web.events', search=filters.search, event_type=filters.event_type, source=filters.source, page=page + 1) }}">Next</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
